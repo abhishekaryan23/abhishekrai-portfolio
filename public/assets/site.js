@@ -124,32 +124,194 @@
     });
   }
 
-  /* ---------- contact form (posts to the Worker at /functions/submit-contact) ---------- */
+  /* ---------- platform tower: each layer of the platform is a floor ----------
+     The panels are plain HTML (they read as a list without JavaScript). Here
+     they gain a building of floor tabs beside one panel, and a list toggle. */
+  const tower = document.getElementById("tower");
+  if (tower) {
+    const panels = [...tower.querySelectorAll(".floor-panel")];
+    const stage = document.createElement("div"); stage.className = "tw-stage";
+    const building = document.createElement("div");
+    building.className = "tw-building"; building.setAttribute("role", "tablist");
+    building.setAttribute("aria-orientation", "vertical"); building.setAttribute("aria-label", "Platform floors");
+    const shaft = document.createElement("div"); shaft.className = "tw-shaft"; shaft.setAttribute("aria-hidden", "true");
+    const car = document.createElement("i"); car.className = "tw-car"; shaft.appendChild(car);
+    building.appendChild(shaft);
+    const tabs = panels.map((p) => {
+      const annex = p.hasAttribute("data-annex"), level = p.dataset.level;
+      const t = document.createElement("button");
+      t.type = "button"; t.className = "floor" + (level === "R" ? " roof" : "") + (annex ? " annex" : "");
+      t.id = "fl-" + p.dataset.floor; t.setAttribute("role", "tab"); t.setAttribute("aria-controls", p.id);
+      t.innerHTML = '<span class="fl-n"></span><span class="fl-t"></span><span class="fl-w" aria-hidden="true">' + "<i></i>".repeat(annex ? 6 : 5) + "</span>";
+      t.querySelector(".fl-n").textContent = annex ? "Annex" : level;
+      t.querySelector(".fl-t").textContent = p.dataset.label;
+      t.setAttribute("aria-label", (annex ? "Annex" : level === "R" ? "Roof" : level === "G" ? "Ground floor" : "Floor " + level) + ": " + p.dataset.label);
+      p.setAttribute("role", "tabpanel"); p.setAttribute("aria-labelledby", t.id); p.tabIndex = 0;
+      building.appendChild(t);
+      return t;
+    });
+    // the annex stands beside the two lowest floors
+    const main = tabs.filter((t) => !t.classList.contains("annex"));
+    tabs.filter((t) => t.classList.contains("annex")).forEach((t) => { t.style.gridRow = (main.length - 1) + " / span 2"; });
+    main.forEach((t, i) => { t.style.gridRow = String(i + 1); });
+    const ground = document.createElement("i"); ground.className = "tw-ground"; ground.setAttribute("aria-hidden", "true");
+    ground.style.gridRow = String(main.length + 1); building.appendChild(ground);
+    const left = document.createElement("div");
+    left.appendChild(building);
+    const hint = document.createElement("p"); hint.className = "tw-hint";
+    hint.textContent = "Pick a floor, or use the arrow keys.";
+    left.appendChild(hint);
+    const panelBox = tower.querySelector(".tw-panels");
+    panelBox.parentNode.insertBefore(stage, panelBox);
+    stage.appendChild(left); stage.appendChild(panelBox);
+    tower.classList.add("is-tower");
+
+    const moveCar = (t) => {
+      const target = t.classList.contains("annex") ? main[main.length - 1] : t;
+      car.style.height = target.offsetHeight + "px";
+      car.style.transform = "translateY(" + (target.offsetTop - shaft.offsetTop) + "px)";
+    };
+    const select = (i, focus) => {
+      tabs.forEach((t, j) => { t.setAttribute("aria-selected", String(i === j)); t.tabIndex = i === j ? 0 : -1; panels[j].classList.toggle("on", i === j); });
+      moveCar(tabs[i]);
+      if (focus) tabs[i].focus();
+    };
+    let current = Math.max(0, panels.findIndex((p) => p.dataset.floor === "catalog"));
+    tabs.forEach((t, i) => t.addEventListener("click", () => { current = i; select(i); }));
+    building.addEventListener("keydown", (e) => {
+      const k = e.key; let n = current;
+      if (k === "ArrowDown" || k === "ArrowRight") n = (current + 1) % tabs.length;
+      else if (k === "ArrowUp" || k === "ArrowLeft") n = (current - 1 + tabs.length) % tabs.length;
+      else if (k === "Home") n = 0; else if (k === "End") n = tabs.length - 1; else return;
+      e.preventDefault(); current = n; select(n, true);
+    });
+    select(current);
+    addEventListener("resize", () => moveCar(tabs[current]));
+
+    // floors go up from the ground when the tower first comes into view
+    const build = () => {
+      if (reduce) { tower.classList.add("built"); return; }
+      main.slice().reverse().concat(tabs.filter((t) => t.classList.contains("annex"))).forEach((t, i) => { t.style.transitionDelay = i * 70 + "ms"; });
+      tower.classList.add("built");
+      setTimeout(() => tabs.forEach((t) => { t.style.transitionDelay = ""; }), 1200);
+    };
+    if (reduce || !("IntersectionObserver" in window)) build();
+    else { const io = new IntersectionObserver((es) => { if (es[0].isIntersecting) { build(); io.disconnect(); } }, { threshold: 0.25 }); io.observe(building); }
+
+    const toggle = document.getElementById("tower-toggle");
+    if (toggle) {
+      toggle.hidden = false;
+      toggle.addEventListener("click", () => {
+        const list = tower.classList.toggle("list");
+        toggle.textContent = list ? "Show as a tower" : "Show as a list";
+        if (!list) requestAnimationFrame(() => moveCar(tabs[current]));
+      });
+    }
+  }
+
+  /* ---------- contact: a self-service catalog request ----------
+     Still one email through the Worker at /functions/submit-contact: the
+     catalog item and option are written at the top of the message. */
   const form = document.getElementById("contact-form");
   if (form) {
     const fb = document.getElementById("form-feedback");
     const btn = document.getElementById("submit-btn");
+    const again = document.getElementById("req-new");
+    const body = document.getElementById("req-body");
+    const state = document.getElementById("req-state");
+    const chips = document.getElementById("opt-chips");
+    const optQ = document.getElementById("opt-q");
+    const ITEMS = {
+      vcf: { t: "VCF Automation", slug: "vcf-automation", key: "stage", q: "Where are you?", o: ["Planning", "Lab or proof of concept", "In production"], ph: "For example: self-service Kubernetes on VCF 9 for 40 teams" },
+      ai: { t: "Private AI", slug: "private-ai", key: "use_case", q: "What should it do?", o: ["Speech", "Images", "Agents and MCP", "Something else"], ph: "For example: dictation that never leaves our laptops" },
+      role: { t: "A role or project", slug: "role-or-project", key: "type", q: "What kind?", o: ["Full-time", "Contract", "Advisory"], ph: "The role, the team and where it is based" },
+      other: { t: "Something else", slug: "something-else", key: "topic", q: "What about?", o: ["A course", "One of my projects", "Just saying hello"], ph: "What is on your mind?" },
+    };
     const say = (msg, kind) => { fb.textContent = msg; fb.className = "feedback " + (kind || ""); };
+    const setState = (txt, kind) => { state.textContent = txt; state.className = "req-state " + (kind || ""); };
+    const item = () => ITEMS[(form.querySelector('input[name="item"]:checked') || {}).value] || ITEMS.vcf;
+    const opt = () => (form.querySelector('input[name="opt"]:checked') || {}).value || "";
+    const span = (cls, txt) => { const s = document.createElement("span"); s.className = cls; s.textContent = txt; return s; };
+    const slug = (t) => t.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    const quote = (t) => JSON.stringify(t);
+    let busy = false;
+
+    function preview() {
+      if (busy) return;
+      const it = item(), name = form.name.value.trim(), email = form.email.value.trim(), notes = form.message.value.trim();
+      const rows = [
+        ["kind", "CatalogRequest"], ["item", it.slug], [it.key, slug(opt()) || "-"],
+        ["requester", name ? quote(name) : "-"], ["reply_to", email ? quote(email) : "-"],
+        ["notes", notes ? notes.length + " characters" : "-"], ["approval", "auto"],
+      ];
+      body.textContent = "";
+      rows.forEach(([k, v]) => { body.appendChild(span("k", k + ": ")); body.appendChild(span("v", v)); body.appendChild(document.createTextNode("\n")); });
+      setState("draft");
+    }
+    function renderOptions() {
+      const it = item(), keep = opt();
+      optQ.textContent = it.q;
+      chips.textContent = "";
+      it.o.forEach((o, i) => {
+        const l = document.createElement("label"); l.className = "chip";
+        const r = document.createElement("input"); r.type = "radio"; r.name = "opt"; r.value = o;
+        r.checked = keep ? o === keep : i === 0;
+        l.appendChild(r); l.appendChild(span("", o)); chips.appendChild(l);
+      });
+      if (!chips.querySelector("input:checked")) chips.querySelector("input").checked = true;
+      form.message.placeholder = it.ph;
+    }
+    form.addEventListener("change", (e) => { if (e.target.name === "item") renderOptions(); preview(); });
+    form.addEventListener("input", preview);
+    renderOptions(); preview();
+
+    const wait = (ms) => new Promise((r) => setTimeout(r, reduce ? 0 : ms));
+    function logLine(status, text) {
+      const l = document.createElement("span"); l.className = "line";
+      const tag = span(status === "ok" ? "ok" : status === "err" ? "err" : "busy", status === "ok" ? "[ ok ] " : status === "err" ? "[fail] " : "[ .. ] ");
+      l.appendChild(tag); l.appendChild(document.createTextNode(text)); body.appendChild(l);
+      return { done(st, t2) { tag.className = st; tag.textContent = st === "ok" ? "[ ok ] " : "[fail] "; if (t2) l.lastChild.textContent = t2; } };
+    }
+
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
-      if (form._honeypot.value) return;
-      const name = form.name.value.trim(), email = form.email.value.trim(), message = form.message.value.trim();
-      if (!name || !message || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { say("Please fill in your name, a valid email and a message.", "err"); return; }
+      if (busy || form._honeypot.value) return;
+      const it = item(), choice = opt();
+      const name = form.name.value.trim(), email = form.email.value.trim(), notes = form.message.value.trim();
+      if (!name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { say("Please add your name and a valid email, so I can reply.", "err"); (name ? form.email : form.name).focus(); return; }
       const key = "submitted_form_" + email.toLowerCase();
-      try { if (localStorage.getItem(key)) { say("You have already sent a message from this address. I will reply soon.", "ok"); return; } } catch (e2) { /* ignore */ }
-      btn.disabled = true; btn.textContent = "Sending...";
-      say("");
-      try {
-        const res = await fetch("/functions/submit-contact", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, email, message }) });
-        if (!res.ok) throw new Error(String(res.status));
+      try { if (localStorage.getItem(key)) { say("A request from this address is already with me. I will reply by email.", "ok"); return; } } catch (e2) { /* ignore */ }
+      const message = "Catalog request: " + it.t + "\n" + it.q + " " + choice + "\n\n" + (notes || "(no notes)");
+      busy = true; btn.disabled = true; btn.textContent = "Provisioning...";
+      say(""); setState("provisioning", "busy"); body.textContent = "";
+      const send = fetch("/functions/submit-contact", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, email, message }) })
+        .then((r) => { if (!r.ok) throw new Error(String(r.status)); return true; });
+      send.catch(() => {}); // handled below; avoids an unhandled rejection while the log plays
+      let step = logLine("busy", "Validate inputs"); await wait(380); step.done("ok", "Validate inputs: item, option, requester");
+      step = logLine("busy", "Policy check"); await wait(420); step.done("ok", "Policy check: approved automatically");
+      step = logLine("busy", "Route to Abhishek's inbox");
+      let ok = false;
+      try { await Promise.all([send, wait(520)]); ok = true; } catch (err) { ok = false; }
+      if (ok) {
+        step.done("ok", "Routed to Abhishek's inbox");
+        await wait(300);
+        logLine("ok", "Ready: the reply will come to " + email);
         try { localStorage.setItem(key, "1"); } catch (e3) { /* ignore */ }
-        form.reset();
-        say("Thanks. Your message is on its way, and I will reply by email.", "ok");
-      } catch (err) {
+        setState("delivered", "ok");
+        say("Request delivered. I will reply by email.", "ok");
+        btn.textContent = "Delivered";
+        again.hidden = false;
+      } else {
+        step.done("err", "Route to inbox: the mail service did not answer");
+        logLine("err", "Fallback: email abhishek@abhishekrai.dev directly");
+        setState("failed", "err");
         say("Sorry, that did not send. Please email abhishek@abhishekrai.dev directly.", "err");
-      } finally {
-        btn.disabled = false; btn.textContent = "Send message";
+        btn.disabled = false; btn.textContent = "Try again"; busy = false;
       }
+    });
+    again.addEventListener("click", () => {
+      form.reset(); busy = false; btn.disabled = false; btn.textContent = "Submit request";
+      again.hidden = true; say(""); renderOptions(); preview();
     });
   }
 })();
