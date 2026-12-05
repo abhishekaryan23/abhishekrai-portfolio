@@ -153,3 +153,12 @@ The stage art (15) and TURN (13) each need your say first.
 - The live site's CSP blocks Cloudflare Insights' `beacon.min.js` (a console error on every page).
   Either allow `static.cloudflareinsights.com` in `script-src` or turn Web Analytics off in the
   dashboard.
+
+## Status (branch akhada-fixes)
+
+Bugs 1–10 are fixed. Fair fight after the fix: every fighter wins 39–61% (Very hard CPUs, every pair
+both ways, 6 times). Very hard now beats Hard about 69% of the time in same-fighter matches. Review: Fable
+needed usage credits, so the review ran on Opus. Its one must-fix (Exit and Pause landing on the
+attack buttons when an iPhone is held upright and the stage is turned sideways) is fixed, along with
+its should-fixes: Team mode's two-row HUD, room for "Resume", and the Total Rollback damage after K.O.
+None of the improvements in Part 2 are built yet; they wait for your choice.

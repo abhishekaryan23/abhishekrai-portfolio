@@ -128,6 +128,7 @@ function handle(f, ev) {
       // not enough chakra (or not low enough on health) for the Hell move: do the D→J special, or
       // a jump kick for D↑J, instead of swallowing the input
       if (m && f.mp >= m.mp && (hell === "H1" || canAwaken(f))) { doMove(f, hell, p.dir); return; }
+      if (f.ctrl[0] === "p" && m) pop(f, hell === "H2" && !canAwaken(f) ? "Awakened: below 30% HP" : "Hell move: " + m.mp + " chakra", "#9fd0ff");   // still teach the rule
       if (p.code === "DFJ") doMove(f, "DFJ", p.dir);
       else { jump(f); if (f.st === "air") attack(f); }
       return;
@@ -298,7 +299,7 @@ function updateFighter(f) {
   if (f.zap && f.zap.t > 0) f.zap.t--;
   // a few motes rise off a fighter with a buff (drawn with the ring at its feet). Kept here, at 60 a
   // second, so a 120 Hz screen does not get twice as many; Math.random, as they never touch the fight
-  const mote = tick % 5 === 0 && !(f.st === "move" && f.mv && f.mv.hell) && f.st !== "charge" && Object.keys(BUFF_COL).find((k) => f.buff[k] > 0);
+  const mote = tick % 5 === 0 && !f.hide && !(f.st === "move" && f.mv && f.mv.hell) && f.st !== "charge" && Object.keys(BUFF_COL).find((k) => f.buff[k] > 0);
   if (mote) parts.push({ x: f.x + (Math.random() - 0.5) * bodyW(f) * 2, y: f.y, z: f.z + Math.random() * bodyH(f), vx: 0, vz: 0.6, life: 22, max: 22, col: BUFF_COL[mote], r: 1.6, add: true });
   if (f.pair && --f.pair.t <= 0) { const q = f.pair; f.pair = null; if (!f.hold.chord && !f.hold.charge) quickMove(f, q.code); }
   if (f.pend && --f.pend.t <= 0) { const p = f.pend; f.pend = null; if (p.code === "DFJ") doMove(f, "DFJ", p.dir); else jump(f); }
@@ -522,7 +523,7 @@ function startRound() {
     if (match.mode === "training") { f.train = true; f.dummy = true; f.mp = 500; }
     if (match.online) f.net = true;   // every round of an online match is driven by the exchanged inputs
     f.fair = !!match.fair;
-    if (f.fair) {   // fair fight: the same health for everyone; a bigger body is easier to hit, so it takes a little less
+    if (f.fair) {   // fair fight: the same health for everyone, and a tuned share of the damage taken (FAIR_TAKE)
       f.hp = f.maxHp = f.lag = 500;
       f.dmgTake = FAIR_TAKE[f.id] || clamp(Math.pow(52 / f.d.h, 0.85), 0.72, 1);
       if (f.d.spd < 1.3) f.spdK = 1.3 / f.d.spd;
@@ -533,6 +534,8 @@ function startRound() {
     else f.dmgMul = base;
     return f;
   });
+  // two fighters a side make the HUD two rows deep: the touch buttons in full screen move down to match
+  const wrap = $("stage-wrap"); if (wrap) wrap.classList.toggle("ak-two", L.length > 2);
   cam = clamp(AW / 2 - LW / 2, 0, AW - LW); timer = 99; fightTicks = 0; introT = 0; state = "intro"; stats.t0 = performance.now();
 }
 const stats = { t0: 0 };

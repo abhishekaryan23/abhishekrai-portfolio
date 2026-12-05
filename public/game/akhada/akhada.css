@@ -115,10 +115,16 @@
 
 /* full screen on a phone or tablet: the shared layout pins Exit to the top-right corner, which in
    Akhada is where Player 2's portrait, name and health bar are. Exit and Pause sit side by side
-   just under the HUD instead (the HUD is the top 15% of the 16:9 canvas, centred on the screen) */
+   just under the HUD instead. The HUD is the top 15.5% of the 16:9 canvas (27% with two fighters
+   a side, .ak-two), and the canvas is centred in the stage. A phone held upright without real full
+   screen gets the stage turned sideways (.rot, arcade.js), so there the axes swap */
 @media (any-pointer: coarse) {
-  .stage-wrap.fs { --ak-cv: min(100vh, 56.25vw); --ak-top: calc((100vh - var(--ak-cv)) / 2 + var(--ak-cv) * 0.155); }
-  @supports (height: 100dvh) { .stage-wrap.fs { --ak-cv: min(100dvh, 56.25vw); --ak-top: calc((100dvh - var(--ak-cv)) / 2 + var(--ak-cv) * 0.155); } }
-  .stage-wrap.fs .fs-exit { top: calc(var(--ak-top) + env(safe-area-inset-top)); right: calc(86px + env(safe-area-inset-right)); }
-  .stage-wrap.fs .pad .pause-btn { top: calc(var(--ak-top) + env(safe-area-inset-top)); }
+  .stage-wrap.fs { --ak-hud: 0.155; --ak-safe: env(safe-area-inset-top); --ak-cv: min(100vh, 56.25vw); --ak-top: calc((100vh - var(--ak-cv)) / 2 + var(--ak-cv) * var(--ak-hud)); }
+  @supports (height: 100dvh) { .stage-wrap.fs { --ak-cv: min(100dvh, 56.25vw); --ak-top: calc((100dvh - var(--ak-cv)) / 2 + var(--ak-cv) * var(--ak-hud)); } }
+  .stage-wrap.fs.rot { --ak-safe: 0px; --ak-cv: min(100vw, 56.25vh); --ak-top: calc((100vw - var(--ak-cv)) / 2 + var(--ak-cv) * var(--ak-hud)); }
+  @supports (height: 100dvh) { .stage-wrap.fs.rot { --ak-cv: min(100vw, 56.25dvh); --ak-top: calc((100vw - var(--ak-cv)) / 2 + var(--ak-cv) * var(--ak-hud)); } }
+  .stage-wrap.fs.ak-two { --ak-hud: 0.27; }
+  /* Exit leaves room for Pause at its widest ("Resume", tablet padding) */
+  .stage-wrap.fs .fs-exit { top: calc(var(--ak-top) + var(--ak-safe)); right: calc(108px + env(safe-area-inset-right)); }
+  .stage-wrap.fs .pad .pause-btn { top: calc(var(--ak-top) + var(--ak-safe)); }
 }

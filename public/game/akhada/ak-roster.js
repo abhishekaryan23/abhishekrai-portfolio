@@ -584,7 +584,7 @@ const ROSTER = {
             d.z -= 8;
             if (d.z <= d.o.z + 34) {
               d.hit = true; const o = d.o;
-              if (o.stoppedDmg) { o.hp = Math.max(o.buff.immortal > 0 ? 1 : 0, o.hp - o.stoppedDmg); o.stoppedDmg = 0; } o.fx.stopped = 0;
+              if (o.stoppedDmg && state !== "ko") { o.hp = Math.max(o.buff.immortal > 0 ? 1 : 0, o.hp - o.stoppedDmg); o.stoppedDmg = 0; } o.fx.stopped = 0;
               hitT(f, o, 250 + f.beats * 20, { hell: true, unblock: true, knock: true, kz: 8, kx: (Math.sign(o.x - f.x) || 1) * 2, fromX: o.x - (Math.sign(o.x - f.x) || 1) });
               for (const [col, r, life] of [["#ff5050", 16, 22], ["#5aa8ff", 26, 28], ["#ffd36a", 36, 34]]) parts.push({ x: o.x, y: o.y, z: 4, vx: 0, vz: 0, life, max: life, col, ring: r });
               explode(o.x, o.y, 26, 0.9); burst(o.x, o.y, 30, "#bfe0ff", 20); shake = 10; flashA = 0.35; flashC = "#7fb8ff"; S.boom();
