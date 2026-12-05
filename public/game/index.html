@@ -4,62 +4,26 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <script>try{var t=localStorage.getItem("site-theme");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}</script>
-  <title>Ghost Deploy: a daily race to production | AbhishekrAI.dev</title>
-  <meta name="description" content="Ghost Deploy: a one-minute daily puzzle race. Open each firewall gate, slip past the scanners and reach production, racing a replay of the fastest run.">
+  <title>Games: Rollback Street, Akhada and Rollback City | AbhishekrAI.dev</title>
+  <meta name="description" content="Three free browser games by Abhishek Rai: Rollback Street, a side-scrolling brawler; Akhada, a 2.5D power fighter; and Rollback City, an open-world brawler.">
   <link rel="canonical" href="https://abhishekrai.dev/game/">
   <meta name="author" content="Abhishek Rai">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="AbhishekrAI.dev">
-  <meta property="og:title" content="Ghost Deploy: a daily race to production">
-  <meta property="og:description" content="A one-minute daily puzzle race in the browser. Open each firewall gate, slip past the scanners and reach production, racing a replay of the fastest run.">
+  <meta property="og:title" content="Games by Abhishek Rai">
+  <meta property="og:description" content="Three free browser games: Rollback Street, Akhada and Rollback City. No sign-up, on a keyboard or a phone.">
   <meta property="og:url" content="https://abhishekrai.dev/game/">
-  <meta property="og:image" content="https://abhishekrai.dev/assets/og-home.png">
-  <meta property="og:image:width" content="1200">
-  <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Ghost Deploy, a browser game by Abhishek Rai">
+  <meta property="og:image" content="https://abhishekrai.dev/game/city/og.jpg">
+  <meta property="og:image:alt" content="Rollback City, a browser game by Abhishek Rai">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="theme-color" content="#a8186a">
   <script type="application/ld+json">
 {
   "@context": "https://schema.org",
-  "@graph": [
-    {
-      "@type": "VideoGame",
-      "@id": "https://abhishekrai.dev/game/#game",
-      "name": "Ghost Deploy",
-      "url": "https://abhishekrai.dev/game/",
-      "description": "A one-minute daily puzzle race. Open each firewall gate, slip past the scanners and reach production, racing a replay of the fastest run.",
-      "genre": [
-        "Puzzle",
-        "Racing"
-      ],
-      "gamePlatform": "Web browser",
-      "playMode": "SinglePlayer",
-      "isAccessibleForFree": true,
-      "author": {
-        "@type": "Person",
-        "@id": "https://abhishekrai.dev/#person",
-        "name": "Abhishek Rai",
-        "url": "https://abhishekrai.dev/"
-      }
-    },
-    {
-      "@type": "BreadcrumbList",
-      "itemListElement": [
-        {
-          "@type": "ListItem",
-          "position": 1,
-          "name": "Home",
-          "item": "https://abhishekrai.dev/"
-        },
-        {
-          "@type": "ListItem",
-          "position": 2,
-          "name": "Games",
-          "item": "https://abhishekrai.dev/game/"
-        }
-      ]
-    }
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    { "@type": "ListItem", "position": 1, "name": "Home", "item": "https://abhishekrai.dev/" },
+    { "@type": "ListItem", "position": 2, "name": "Games", "item": "https://abhishekrai.dev/game/" }
   ]
 }
   </script>
@@ -67,10 +31,14 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;1,6..72,500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/assets/site.css?v=4">
-  <link rel="stylesheet" href="/game/style.css?v=23">
+  <link rel="stylesheet" href="/assets/site.css?v=8">
+  <style>
+    .archived { margin-top: 28px; padding: 16px 20px; border: 1px dashed var(--line2); border-radius: var(--radius); color: var(--ink2); }
+    .archived b { color: var(--ink); }
+  </style>
 </head>
 <body>
+<a class="skip" href="#main">Skip to content</a>
 <header class="site-head">
   <div class="wrap">
     <a class="brand" href="/" aria-label="AbhishekrAI.dev, home">
@@ -84,73 +52,48 @@
       <a href="/#projects">Projects</a>
       <a href="/game/" aria-current="page">Games</a>
       <a href="/#contact">Contact</a>
-      <button class="icon-btn" type="button" id="mute-btn">Sound on</button>
       <button class="icon-btn" type="button" id="theme-btn" aria-label="Switch colour theme">Dark</button>
     </nav>
   </div>
 </header>
 
-<main class="arcade" id="main">
-  <div class="wrap">
-    <div class="arcade-head">
-      <div>
-        <nav aria-label="Breadcrumb"><ol class="crumbs"><li><a href="/">Home</a></li><li><span aria-current="page">Games</span></li></ol></nav>
-        <h1>Ghost Deploy</h1>
-        <p>Get your build from your laptop to production in under a minute. A new map every day, and you race a replay of the fastest run.</p>
+<main id="main">
+  <section class="page-head">
+    <div class="wrap">
+      <nav aria-label="Breadcrumb"><ol class="crumbs"><li><a href="/">Home</a></li><li><span aria-current="page">Games</span></li></ol></nav>
+      <h1>Games</h1>
+      <p class="lede">Three small games I made for the browser. No sign-up and no downloads: play on a keyboard or a phone held sideways, and Rollback City also takes a gamepad.</p>
+    </div>
+  </section>
+  <section style="padding-top:0">
+    <div class="wrap">
+      <div class="courses">
+        <a class="course" href="/game/street/">
+          <span class="num">Beat 'em up · 1 or 2 players</span>
+          <h3>Rollback Street</h3>
+          <p>A side-scrolling brawler in the style of the late-80s arcade classics. One night in an Indian city, four stages and a missing grandmother.</p>
+          <ul><li>Four stages</li><li>Co-op</li><li>Hidden letters</li></ul>
+          <span class="go">Play Rollback Street</span>
+        </a>
+        <a class="course" href="/game/akhada/">
+          <span class="num">Fighting · 1 or 2 players, online beta</span>
+          <h3>Akhada</h3>
+          <p>A 2.5D power fighter across India, from the Varanasi ghats to a Himalayan monastery. Combo specials, chakra charging and Hell move super combos.</p>
+          <ul><li>Versus CPU</li><li>Two on one keyboard</li><li>Training</li></ul>
+          <span class="go">Play Akhada</span>
+        </a>
+        <a class="course" href="/game/city/">
+          <span class="num">Open world · 1 or 2 players</span>
+          <h3>Rollback City</h3>
+          <p>An open-world brawler set in Bunderpur, an invented Indian port city. Three acts of story missions, districts to explore, odd jobs and side lines.</p>
+          <ul><li>Story</li><li>Open world</li><li>Co-op</li></ul>
+          <span class="go">Play Rollback City</span>
+        </a>
       </div>
-      <nav class="game-tabs" aria-label="Games">
-        <a href="/game/" aria-current="page">Ghost Deploy</a>
-        <a href="/game/street/">Rollback Street</a>
-        <a href="/game/akhada/">Akhada</a>
-        <a href="/game/city/">Rollback City</a>
-      </nav>
+      <p class="archived" id="ghost-deploy"><b>Ghost Deploy has been archived.</b> The one-minute daily puzzle race that used to live on this page is no longer playable. Thank you to everyone who raced the ghost.</p>
+      <p class="next-steps"><a href="/">Back to the home page</a><a href="/learn/">Free courses</a><a href="https://buymeacoffee.com/abhishekaryan23" target="_blank" rel="noopener">Enjoying the games? Buy me a coffee</a></p>
     </div>
-
-    <div class="play-bar"><button class="btn ghost" id="fs-btn" type="button">Full screen</button></div>
-    <div class="stage-wrap" id="stage-wrap">
-    <div class="hud" aria-live="off">
-      <div><small>Time</small><b id="hud-time">0.00 s</b></div>
-      <div><small>Your best today</small><b id="hud-best">none yet</b></div>
-      <div><small>Ghost</small><b id="hud-ghost" class="accent">loading</b></div>
-      <div><small>Map</small><b id="hud-seed">today</b></div>
-    </div>
-    <div class="screen">
-      <canvas id="game" width="800" height="480" aria-label="Game board"></canvas>
-      <button class="btn screen-start" type="button" data-start="start-btn" aria-label="Start run">Start</button>
-      <div class="overlay" id="overlay">
-        <div class="card" id="card-menu">
-          <h2>How to play</h2>
-          <ol>
-            <li>Step on a <b>switch</b> to open the gate in the next firewall. It stays open for 4 seconds, and the ring around the switch counts down.</li>
-            <li>Scanners sweep the far zones. If one touches you, you go back to the last gate you passed.</li>
-            <li>Reach <b>PROD</b> on the right. Faster is better.</li>
-          </ol>
-          <p>The faded runner is the ghost: a replay of the best run on today's map. Beat it and yours becomes the ghost.</p>
-          <div class="btn-row"><button class="btn" id="start-btn" type="button">Start run</button></div>
-          <ul class="keys"><li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows to move</li><li><kbd>R</kbd> restart</li></ul>
-        </div>
-        <div class="card" id="card-end" hidden>
-          <h2 id="end-title">Shipped</h2>
-          <p class="result" id="end-result"></p>
-          <p id="end-note"></p>
-          <div class="btn-row"><button class="btn" id="again-btn" type="button">Run again</button><a class="btn ghost" href="/game/street/">Try Rollback Street</a></div>
-        </div>
-      </div>
-    </div>
-
-    <div class="pad">
-      <div class="stick" data-codes="ArrowUp,ArrowDown,ArrowLeft,ArrowRight" role="presentation"><span></span></div>
-    </div>
-    <button class="fs-exit" id="fs-exit" type="button">Exit full screen</button>
-    </div>
-
-    <div class="legend">
-      <span><i style="background:var(--accent)"></i>You</span>
-      <span><i style="background:var(--muted);opacity:.6"></i>Ghost (best run)</span>
-      <span><i class="sw-teal"></i>Switch and gate</span>
-      <span><i class="sw-red"></i>Scanner</span>
-    </div>
-  </div>
+  </section>
 </main>
 
 <footer class="site-foot">
@@ -161,7 +104,6 @@
       <a href="/learn/">Learn</a>
       <a href="/learn/devops/">DevOps course</a>
       <a href="/learn/vcf-automation/">VCF Automation course</a>
-      <a href="/game/">Ghost Deploy</a>
       <a href="/game/street/">Rollback Street</a>
       <a href="/game/akhada/">Akhada</a>
       <a href="/game/city/">Rollback City</a>
@@ -171,9 +113,7 @@
     </nav>
   </div>
 </footer>
-
 <script src="/assets/nav.js" defer></script>
-<script src="/game/arcade.js?v=13"></script>
-<script src="/game/game.js?v=6"></script>
+<script src="/assets/webmcp.js?v=1" defer></script>
 </body>
 </html>
