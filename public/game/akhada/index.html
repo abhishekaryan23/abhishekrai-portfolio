@@ -25,7 +25,7 @@
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;1,6..72,500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/assets/site.css?v=3">
   <link rel="stylesheet" href="/game/style.css?v=23">
-  <link rel="stylesheet" href="/game/akhada/akhada.css?v=13">
+  <link rel="stylesheet" href="/game/akhada/akhada.css?v=14">
 </head>
 <body>
 <header class="site-head">
@@ -115,6 +115,11 @@
           <p class="ak-note" id="rulenote"></p>
           <div class="ak-go"><button class="btn ak-fight" id="start1" type="button">Fight</button></div>
         </div>
+        <div class="card ak-story" id="card-story" hidden>
+          <h2 id="story-title">Barbarik's Arrow</h2>
+          <div id="story-text"></div>
+          <div class="btn-row"><button class="btn" id="story-go" type="button">Fight</button><button class="btn ghost" id="story-back" type="button">Back</button></div>
+        </div>
         <div class="card" id="card-end" hidden>
           <h2 id="end-title">Victory</h2>
           <p class="result" id="end-result"></p>
@@ -127,7 +132,7 @@
     <div class="pad">
       <div class="stick" data-codes="KeyW,KeyS,KeyA,KeyD" data-dash="StickDash" role="presentation"><span></span></div>
       <div class="grp act six">
-        <button tabindex="-1" data-code="VHell" class="ak-hell" id="hell-btn">Hell</button>
+        <button tabindex="-1" data-code="VSpecial" class="ak-sp">Special</button><button tabindex="-1" data-code="VHell" class="ak-hell" id="hell-btn">Hell</button>
         <button tabindex="-1" data-code="KeyL" class="ak-def">Defend</button><button tabindex="-1" data-code="VCharge" class="ak-charge">Charge</button>
         <button tabindex="-1" data-code="KeyK">Jump</button><button tabindex="-1" data-code="KeyJ">Attack</button>
       </div>
@@ -189,10 +194,11 @@
 <script src="/game/arcade.js?v=13"></script>
 <script src="/game/street/fighters.js?v=9"></script>
 <script src="/game/akhada/ak-frames.js?v=3"></script>
-<script src="/game/akhada/ak-core.js?v=13"></script>
+<script src="/game/akhada/ak-core.js?v=14"></script>
 <script src="/game/akhada/ak-roster.js?v=15"></script>
-<script src="/game/akhada/ak-game.js?v=26"></script>
-<script src="/game/akhada/ak-net.js?v=13"></script>
+<script src="/game/akhada/ak-story.js?v=1"></script>
+<script src="/game/akhada/ak-game.js?v=27"></script>
+<script src="/game/akhada/ak-net.js?v=14"></script>
 <script src="/game/akhada/ak-music.js?v=3"></script>
 </body>
 </html>

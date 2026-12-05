@@ -9,16 +9,16 @@ const STAGES = [
   { id: "himalaya", name: "Himalayan Monastery", y0: 148, amb: "snow" }
 ];
 for (const s of STAGES) load("st_" + s.id, ART + "stages/" + s.id + ".webp?v=" + ART_V);
-const LEVELS = ["Normal", "Hard", "Very hard"];
+const LEVELS = ["Normal", "Hard", "Berserk"];
 const AIP = [
   { react: 22, block: 0.28, spec: 0.010, aggr: 0.55, beat: 0.25, dodge: 0.25, pause: 0.03, hell: 0.004, charge: 0.006, escape: 0.004 },
   { react: 11, block: 0.62, spec: 0.022, aggr: 0.8, beat: 0.6, dodge: 0.55, pause: 0.01, hell: 0.010, charge: 0.02, escape: 0.03 },
-  // Very hard blocks less than you might expect: at 0.9 it turtled, its guard broke, and Hard beat it
-  // 58% of the time. At 0.65 it beats Hard about 69% of the time (same-fighter matches, Fair fight)
+  // Berserk (the top level) blocks less than you might expect: at 0.9 it turtled, its guard broke, and
+  // Hard beat it 58% of the time. At 0.65 it beats Hard about 69% of the time (same-fighter matches, Fair fight)
   { react: 4, block: 0.65, spec: 0.04, aggr: 0.97, beat: 0.95, dodge: 0.88, pause: 0, hell: 0.022, charge: 0.035, escape: 0.08 }
 ];
 const H2_HP = 0.3;
-// fair-fight damage taken, tuned from CPU-vs-CPU round-robins (Very hard, every pair both ways, 6 times):
+// fair-fight damage taken, tuned from CPU-vs-CPU round-robins (Berserk, every pair both ways, 6 times):
 // every fighter wins between 39% and 61%. Re-run the round-robin after changing a move's damage
 const FAIR_TAKE = { rai: 0.96, kai: 0.92, rook: 1.02, crane: 0.93, ox: 0.83, rollback: 0.91, surya: 0.99, hima: 0.97, jogi: 1.01,
   meera: 0.96, ashwatthama: 0.91, jatayu: 0.92, ghatotkacha: 0.86, barbarik: 0.92 };
@@ -27,8 +27,8 @@ const canAwaken = (f) => f.train || f.hp <= f.maxHp * H2_HP;
 
 /* ---------- input ---------- */
 const BIND = [
-  { up: ["KeyW"], down: ["KeyS"], left: ["KeyA"], right: ["KeyD"], A: ["KeyJ"], J: ["KeyK"], D: ["KeyL"], run: ["StickDash"], charge: ["VCharge"], hell: ["VHell", "KeyI"] },
-  { up: ["ArrowUp"], down: ["ArrowDown"], left: ["ArrowLeft"], right: ["ArrowRight"], A: ["Digit1", "Numpad1", "Comma"], J: ["Digit2", "Numpad2", "Period"], D: ["Digit3", "Numpad3", "Slash"], run: [], charge: [], hell: ["Quote", "Digit4", "Numpad4"] }
+  { up: ["KeyW"], down: ["KeyS"], left: ["KeyA"], right: ["KeyD"], A: ["KeyJ"], J: ["KeyK"], D: ["KeyL"], run: ["StickDash"], charge: ["VCharge"], hell: ["VHell", "KeyI"], special: ["VSpecial"] },
+  { up: ["ArrowUp"], down: ["ArrowDown"], left: ["ArrowLeft"], right: ["ArrowRight"], A: ["Digit1", "Numpad1", "Comma"], J: ["Digit2", "Numpad2", "Period"], D: ["Digit3", "Numpad3", "Slash"], run: [], charge: ["VCharge2"], hell: ["Quote", "Digit4", "Numpad4"], special: ["VSpecial2"] }
 ];
 const keysDown = new Set();
 function keyOf(code) { for (let i = 0; i < 2; i++) for (const [a, list] of Object.entries(BIND[i])) if (list.includes(code)) return [i, a]; return null; }
@@ -41,6 +41,7 @@ function onDown(code) {
   }
   const k = keyOf(code); if (!k) return;
   keysDown.add(code);
+  if (state === "intro" && introT < introLen - 110 && !NETON && ["A", "J", "D", "hell"].includes(k[1])) { introT = introLen - 110; return; }   // skip the challenger's line
   if (NETON) { netPress(k[1]); return; }   // online: the press travels with this tick's input
   const f = human(k[0]); if (f && !paused && !cine && countdown <= 0) f.evq.push(k[1]);
 }
@@ -55,6 +56,20 @@ const autoPause = () => { keysDown.clear(); if (["fight", "intro", "ko"].include
 addEventListener("blur", autoPause); addEventListener("pagehide", autoPause);
 document.addEventListener("visibilitychange", () => { if (document.hidden) autoPause(); });
 Arcade.bindPad(onDown, onUp);
+// gamepads (standard layout): X attack, A jump, B defend, Y Hell, RB Special, the triggers charge,
+// Start pauses. On the menus and the end card a pad works like the keyboard
+const PAD_MAPS = [
+  { up: "KeyW", down: "KeyS", left: "KeyA", right: "KeyD", buttons: { 2: "KeyJ", 0: "KeyK", 1: "KeyL", 3: "KeyI", 5: "VSpecial", 6: "VCharge", 7: "VCharge", 9: "KeyP" } },
+  { up: "ArrowUp", down: "ArrowDown", left: "ArrowLeft", right: "ArrowRight", buttons: { 2: "Digit1", 0: "Digit2", 1: "Digit3", 3: "Digit4", 5: "VSpecial2", 6: "VCharge2", 7: "VCharge2", 9: "KeyP" } }
+];
+function padDown(code) {
+  const ok = code === "KeyJ" || code === "Digit1";
+  if (!$("card-story").hidden) { if (ok || code === "KeyP") $("story-go").click(); else if (code === "KeyL") $("story-back").click(); return; }
+  if (state === "over" && !$("card-end").hidden) { if (ok && !$("continue").disabled) $("continue").click(); else if (code === "KeyL" || code === "Digit3") $("again").click(); return; }
+  if (state === "menu") { if (code === "KeyP") $("start1").click(); else dispatchEvent(new KeyboardEvent("keydown", { code, bubbles: true })); return; }
+  onDown(code);
+}
+Arcade.bindGamepads(padDown, onUp, PAD_MAPS);
 let paused = false, countdown = 0;
 function togglePause() {
   paused = !paused; keysDown.clear();
@@ -78,13 +93,14 @@ const SEQ_GAP = 30;   // ticks allowed between the presses of a sequence
 function seqTail(f) {
   const s = f.seq, n = s.length; if (!n) return null;
   const last = s[n - 1];
-  // on a touch screen, Defend then a direction already held on the stick counts too
-  if (last.k === "D" && f.touchInput && tick - last.t <= SEQ_GAP) {
+  // on a touch screen, Defend then a direction already held on the stick counts too; so does the
+  // Special button (touch or pad), which means forward when nothing is held
+  if (last.k === "D" && (f.touchInput || last.sp) && tick - last.t <= SEQ_GAP) {
     const h = f.hold, dir = Math.sign(h.mx);
     if (h.my < 0) return { k: "U", dir: 0, t: tick };
     if (h.my > 0) return { k: "N", dir: 0, t: tick };
     if (dir) return { k: "H", dir, t: tick };
-    return null;
+    return last.sp ? { k: "H", dir: f.face, t: tick } : null;
   }
   if (n < 2) return null;
   const a = s[n - 2], b = last;
@@ -103,6 +119,7 @@ function handle(f, ev) {
   if (ev === "up") return pushSeq(f, rev > 0 ? "U" : "N");
   if (ev === "down") return pushSeq(f, rev > 0 ? "N" : "U");
   if (ev === "run") { if (canAct(f) && grounded(f) && f.hold.mx) startRun(f, Math.sign(f.hold.mx)); return; }
+  if (ev === "special") { pushSeq(f, "D"); f.seq[f.seq.length - 1].sp = true; return; }   // a Defend tap that never blocks
   if (ev === "D") {
     pushSeq(f, "D"); lp.D = tick;
     if (f.st === "run" && grounded(f)) { vanish(f); return; }   // Defend while running: vanish and reappear further on
@@ -160,9 +177,30 @@ function quickMove(f, code) {
   if (!canAct(f) && !early) return false;
   if (f.mp < QUICK_MP) { if (f.ctrl[0] === "p") { pop(f, "Not enough chakra", "#9fd0ff"); f.mpFlash = 20; } S.no(); return false; }
   if (f.st === "air") { f.z = 0; f.vz = 0; f.vx = 0; }
+  const v = code === "QD" && throwTarget(f);
+  if (v) { f.mp -= QUICK_MP; faceTo(f, v); startMove(f, THROW, "QT"); if (lock(f, v, 30)) { pop(f, THROW.name, "#ffcf8a", true); S.heavy(); return true; } setSt(f, "idle"); f.mp += QUICK_MP; }
   f.mp -= QUICK_MP; startMove(f, m, code); pop(f, m.name, f.d.col);
   return true;
 }
+// Dhobi Pachad, the kushti throw: Attack + Defend together right next to a foe who is blocking,
+// standing, walking or charging lifts them over your head and slams them into the mitti behind you.
+// It cannot be blocked, so it is the answer to someone who only guards
+function throwTarget(f) {
+  const tg = nearest(f);
+  if (!tg || !grounded(f) || !grounded(tg) || tg.inv > 0 || tg.hide || tg.lockBy || tg.fx.sky || !["block", "idle", "walk", "charge"].includes(tg.st)) return null;
+  return Math.abs(tg.x - f.x) < (bodyW(f) + bodyW(tg)) * 0.8 + 14 && Math.abs(tg.y - f.y) < 10 ? tg : null;
+}
+const THROW_AT = 22;
+const THROW = { name: "Dhobi Pachad", len: 40, pose: tl([0, "p1"], [8, "m4"], [THROW_AT, "m6"], [32, "m0"]),
+  tick: (f, t) => {
+    const v = f.lockT0; if (!v || v.lockBy !== f) return;
+    if (t < THROW_AT) { const a = Math.PI * t / THROW_AT; v.x = f.x + f.face * (20 * Math.cos(a) - 2); v.y = f.y + 0.5; v.z = 2 + 44 * Math.sin(a); v.rot = -f.face * a * 0.9; return; }
+    // the slam
+    v.z = 0; v.rot = 0; v.x = clamp(f.x - f.face * 22, 12, AW - 12); unlock(v, f); f.lockT0 = null;
+    shake = Math.max(shake, 7); dust(v.x, v.y, 12); S.dhol();
+    hurt(v, f.id === "ox" ? 55 : 42, { src: f, fromX: f.x, unblock: true, knock: true, launch: true, kx: 1.6, kz: 2.4, hz: 12 });
+  },
+  end: (f) => { const v = f.lockT0; if (v) v.rot = 0; } };
 const VANISH = { name: "Vanish", len: 16, inv: [0, 15], pose: tl([0, "p1"], [11, "m0"]), vel: (f, t) => (t < 11 ? 6.4 : 0.4),
   tick: (f, t) => {
     if (t === 1 || t === 11) { f.hide = t === 1; dust(f.x, f.y, 8, "rgba(235,235,245,0.9)"); burst(f.x, f.y, f.z + 26, "#ffffff", 6); }
@@ -263,11 +301,22 @@ function endMove(f) {
   if (wasA && q && f.atkN < 2 && canAct(f)) attackChain(f);
 }
 function attackChain(f) { const n = f.atkN + 1; f.atkN = n; startMove(f, basicFor(f, n), "A" + n); S.swing(); }
+// combo praise, as an akhada crowd would shout it: Shabash (well done), Zabardast (tremendous),
+// Kamaal (amazing), Toofani (a storm)
+const PRAISE = [[12, "Toofani!", "#ff7ab8"], [8, "Kamaal!", "#ffb36a"], [5, "Zabardast!", "#ffd36a"], [3, "Shabash!", "#fff2c0"]];
+function praise(f) {
+  f.praised = f.combo;
+  const [, word, col] = PRAISE.find(([n]) => f.combo >= n);
+  texts.push({ x: f.x, y: f.y - f.z - bodyH(f) - 22, msg: word, col, life: 70, big: true });
+  if (f.combo >= 5) S.crowd();
+}
 
 /* ---------- fighter update ---------- */
 function updateFighter(f) {
   // timers and status effects
-  if (f.inv > 0) f.inv--; if (f.flash > 0) f.flash--; if (f.cancel > 0) f.cancel--; if (f.comboT > 0) f.comboT--; else f.combo = 0;
+  if (f.inv > 0) f.inv--; if (f.flash > 0) f.flash--; if (f.cancel > 0) f.cancel--; if (f.comboT > 0) f.comboT--; else { f.combo = 0; f.praised = 0; }
+  // half a second after the last hit of a combo of 3 or more, the crowd has a word for it
+  if (f.comboT === 40 && f.combo >= 3 && f.combo > (f.praised || 0)) praise(f);
   if (f.mpFlash > 0) f.mpFlash--; if (f.stagT > 0) f.stagT--;
   // Training has no rounds to reset Jatayu's clipped wings, so they grow back after 20 seconds
   if (f.wounded && f.train && ++f.woundT > 1200) { f.wounded = false; f.woundT = 0; pop(f, "Wings restored", "#ffcf4a"); }
@@ -301,6 +350,8 @@ function updateFighter(f) {
   // second, so a 120 Hz screen does not get twice as many; Math.random, as they never touch the fight
   const mote = tick % 5 === 0 && !f.hide && !(f.st === "move" && f.mv && f.mv.hell) && f.st !== "charge" && Object.keys(BUFF_COL).find((k) => f.buff[k] > 0);
   if (mote) parts.push({ x: f.x + (Math.random() - 0.5) * bodyW(f) * 2, y: f.y, z: f.z + Math.random() * bodyH(f), vx: 0, vz: 0.6, life: 22, max: 22, col: BUFF_COL[mote], r: 1.6, add: true });
+  // gold sparks rise off anyone (you or the CPU) with a Hell move ready, so you can see it coming
+  else if (tick % 7 === 0 && !f.hide && alive(f) && f.st !== "charge" && f.mp >= f.d.moves.H1.mp && state === "fight") parts.push({ x: f.x + (Math.random() - 0.5) * bodyW(f) * 1.6, y: f.y, z: f.z + Math.random() * bodyH(f) * 0.8, vx: 0, vz: 0.7, life: 20, max: 20, col: "#ffd36a", r: 1.4, add: true });
   if (f.pair && --f.pair.t <= 0) { const q = f.pair; f.pair = null; if (!f.hold.chord && !f.hold.charge) quickMove(f, q.code); }
   if (f.pend && --f.pend.t <= 0) { const p = f.pend; f.pend = null; if (p.code === "DFJ") doMove(f, "DFJ", p.dir); else jump(f); }
 
@@ -376,8 +427,8 @@ function updateFighter(f) {
       f.x += f.vx; f.z += f.vz; f.vz -= GRAV; f.vx *= 0.985;
       if (f.z <= 0 && f.vz < 0) {
         f.z = 0;
-        if (f.vz < -3.2 && !f.bounced) { f.bounced = true; f.vz = -f.vz * 0.32; f.vx *= 0.5; dust(f.x, f.y, 5); shake = Math.max(shake, 2); }
-        else { f.bounced = false; f.vx = 0; f.vz = 0; f.juggle = 0; setSt(f, f.hp <= 0 ? "ko" : "down", 34); if (f.hp <= 0) S.ko(); }
+        if (f.vz < -3.2 && !f.bounced) { f.bounced = true; f.vz = -f.vz * 0.32; f.vx *= 0.5; dust(f.x, f.y, 7); shake = Math.max(shake, 3); S.dhol(); }
+        else { if (!f.bounced) { dust(f.x, f.y, 5); S.dhol(); } f.bounced = false; f.vx = 0; f.vz = 0; f.juggle = 0; setSt(f, f.hp <= 0 ? "ko" : "down", 34); if (f.hp <= 0) S.ko(); }
       }
       break;
     }
@@ -476,14 +527,22 @@ function aiThink(f) {
   if (ady > 5) { f.hold.my = Math.sign(dy); return; }
   if (adx < 14) { f.hold.mx = -dir; return; }
   const punish = tg.st === "move" && tg.mv && tg.mv.len && tg.t > tg.mv.len - 14;
+  if ((tg.st === "block" || tg.st === "charge") && f.mp >= QUICK_MP && rnd() < [0.02, 0.05, 0.08][A.lvl] && throwTarget(f) === tg) { if (quickMove(f, "QD")) return; }   // a turtle gets thrown
   if (tg.st === "block" && A.lvl >= 1 && rnd() < 0.06) { if (f.mp >= 240 && doMove(f, pick(["DDA", "DUA"]), dir)) return; }
   if (punish || tick >= A.nextA) { A.nextA = tick + (A.lvl === 2 ? 8 : 14) + Math.floor(rand(0, 8)); if (rnd() < P.aggr) f.evq.push("A"); }
 }
 
 /* ---------- match flow ---------- */
 let fightTicks = 0;
-let state = "menu", match = null, round = 0, timer = 99, introT = 0, koT = 0, wins = [0, 0], unlockedHidden = false;
+let state = "menu", match = null, round = 0, timer = 99, introT = 0, introLen = 110, koT = 0, wins = [0, 0], unlockedHidden = false, firstHit = false, perfect = false;
 try { unlockedHidden = localStorage.getItem("akhada:legends") === "1"; } catch (e) { /* private mode */ }
+// saved in this browser: fighters who have cleared the Arcade (a star on the grid), the Arcade
+// ladder in progress (so it can be continued), and the best Dangal streak
+const store = {
+  get(k, def) { try { const v = JSON.parse(localStorage.getItem("akhada:" + k)); return v == null ? def : v; } catch (e) { return def; } },
+  set(k, v) { try { if (v == null) localStorage.removeItem("akhada:" + k); else localStorage.setItem("akhada:" + k, JSON.stringify(v)); } catch (e) { /* private mode */ } }
+};
+let medals = store.get("medals", []); if (!Array.isArray(medals)) medals = [];
 const roster = () => ORDER.filter((id) => !ROSTER[id].hidden || unlockedHidden);
 const regular = () => ORDER.filter((id) => !ROSTER[id].legend && !ROSTER[id].hidden);
 function teamsFor(cfg) {
@@ -496,6 +555,11 @@ function teamsFor(cfg) {
     if (boss && cfg.players === 2) t1[0].hpK = 1.6;
     return t0.concat(t1);
   }
+  if (cfg.mode === "dangal") {   // one human against a CPU that gets tougher every three bouts
+    const t1 = mk(cfg.foe, 1, "cpu"); t1.lvl = dangalLvl(cfg.bout);
+    if (cfg.bout > 9) t1.hpK = Math.min(1.6, 1 + (cfg.bout - 9) * 0.1);
+    return [mk(cfg.p1, 0, "p0"), t1];
+  }
   if (cfg.mode === "team") {
     const t0 = [mk(cfg.p1, 0, "p0"), mk(cfg.p2, 0, cfg.players === 2 ? "p1" : "cpu")];
     const pool = regular().filter((i) => i !== cfg.p1 && i !== cfg.p2);
@@ -504,8 +568,15 @@ function teamsFor(cfg) {
   }
   return [mk(cfg.p1, 0, "p0"), mk(cfg.p2, 1, cfg.players === 2 ? "p1" : "cpu")];
 }
+const dangalLvl = (bout) => Math.min(2, Math.floor((bout - 1) / 3));
+// the next Dangal challenger (never the one just beaten), on a random stage; Legends join after bout 6
+function dangalFoe(m) {
+  const pool = regular().concat(m.bout > 6 ? ["ashwatthama", "jatayu"] : []).filter((i) => i !== m.p1 && i !== m.foe);
+  m.foe = pick(pool); m.stage = Math.floor(Math.random() * STAGES.length);
+}
 function startMatch(cfg) {
   match = cfg; wins = [0, 0]; round = 0;
+  if (cfg.mode === "arcade") store.set("ladder", { p1: cfg.p1, p2: cfg.p2, players: cfg.players, ladder: cfg.ladder, stages: cfg.stages, step: cfg.step });
   const list = teamsFor(cfg); match.list = list;
   stage = STAGES[cfg.mode === "arcade" ? cfg.stages[cfg.step] : cfg.stage];
   for (const s of list) fighterArt(s.id);
@@ -520,6 +591,7 @@ function startRound() {
     const y = cnt === 1 ? (stage.y0 + Y1) / 2 : lerp(stage.y0 + 8, Y1 - 6, k / (cnt - 1));
     const f = makeFighter(s.id, s.team, s.ctrl, AW / 2 + (s.team === 0 ? -80 - k * 14 : 80 + k * 14), y);
     if (s.hpK) { f.hp = f.maxHp = f.lag = Math.round(f.d.hp * s.hpK); }
+    if (match.mode === "dangal" && s.ctrl === "p0" && match.carry) { f.hp = f.lag = Math.max(1, Math.round(f.maxHp * Math.min(1, match.carry.hp + 0.35))); f.mp = match.carry.mp; }   // health carries over, plus a third back
     if (match.mode === "training") { f.train = true; f.dummy = true; f.mp = 500; }
     if (match.online) f.net = true;   // every round of an online match is driven by the exchanged inputs
     f.fair = !!match.fair;
@@ -528,7 +600,7 @@ function startRound() {
       f.dmgTake = FAIR_TAKE[f.id] || clamp(Math.pow(52 / f.d.h, 0.85), 0.72, 1);
       if (f.d.spd < 1.3) f.spdK = 1.3 / f.d.spd;
     }
-    f.evq = [];
+    f.evq = []; f.hp0 = f.hp;   // a round won without losing any of this health is a Perfect
     const base = f.fair ? 1 : f.d.dmgMul || 1;
     if (s.ctrl === "cpu") { f.ai = { lvl: s.lvl, seen: new Map(), nextA: 0, blockT: 0, dodgeT: 0, idle: 0, mpK: [0.9, 1.05, 1.25][s.lvl] }; f.dmgMul = base * (f.fair ? 1 : [0.85, 1, 1.12][s.lvl]); }
     else f.dmgMul = base;
@@ -537,6 +609,9 @@ function startRound() {
   // two fighters a side make the HUD two rows deep: the touch buttons in full screen move down to match
   const wrap = $("stage-wrap"); if (wrap) wrap.classList.toggle("ak-two", L.length > 2);
   cam = clamp(AW / 2 - LW / 2, 0, AW - LW); timer = 99; fightTicks = 0; introT = 0; state = "intro"; stats.t0 = performance.now();
+  firstHit = false; perfect = false;
+  // the first round of an Arcade fight opens with the challenger's line (any button skips it)
+  introLen = match.mode === "arcade" && round === 1 && typeof STORY !== "undefined" ? 280 : 110;
 }
 const stats = { t0: 0 };
 function teamAlive(team) { return fighters.some((f) => f.team === team && alive(f)); }
@@ -545,6 +620,8 @@ function endRound(winner) {
   state = "ko"; koT = 0; slowmo = 50;
   if (winner >= 0) wins[winner]++;
   roundWinner = winner;
+  perfect = winner >= 0 && match.mode !== "training" && fighters.filter((f) => f.team === winner).every((f) => f.hp >= f.hp0);
+  if (perfect) S.crowd();
 }
 let roundWinner = -1;
 // the final Arcade fight: Barbarik's first arrow never misses and takes half of everyone's health
@@ -557,8 +634,17 @@ function bossOpener() {
   else b.opener = false;
 }
 function afterRound() {
+  if (match.mode === "dangal") return dangalNext(roundWinner);
   if (wins[0] >= 2 || wins[1] >= 2 || round >= 5) return matchOver(wins[0] > wins[1] ? 0 : wins[1] > wins[0] ? 1 : -1);
   startRound();
+}
+// Dangal: one round a bout. A win goes straight on to the next challenger, a draw replays the bout
+function dangalNext(w) {
+  const m = match, me = fighters.find((f) => f.ctrl === "p0");
+  if (w === 1 || !me) return matchOver(1);
+  if (w === 0) { m.bout++; m.streak++; if (m.streak > store.get("dangal", 0)) store.set("dangal", m.streak); dangalFoe(m); }
+  m.carry = { hp: me.hp / me.maxHp, mp: me.mp };
+  startMatch(m);
 }
 function matchOver(w) {
   state = "over";
@@ -568,19 +654,28 @@ function matchOver(w) {
   let title, note = "", next = null;
   if (two) title = w < 0 ? "Draw" : "Player " + (w + 1) + " wins";
   else title = humanWon ? "Victory" : w < 0 ? "Draw" : "Defeat";
-  if (m.mode === "arcade") {
+  if (m.mode === "dangal") {
+    const best = store.get("dangal", 0), foe = fighters.find((f) => f.team === 1);
+    title = "Dangal over";
+    note = (m.streak ? m.streak + " bout" + (m.streak > 1 ? "s" : "") + " won in a row. " : "No bouts won this time. ") + (m.streak && m.streak >= best ? "Your best streak." : "Best streak: " + best + ".") + (foe ? " " + foe.d.name + " ended it in bout " + m.bout + "." : "");
+    next = "Go again";
+  } else if (m.mode === "arcade") {
     if (humanWon && m.step + 1 < m.ladder.length) { note = "Next: " + ROSTER[m.ladder[m.step + 1]].name + " at " + STAGES[m.stages[m.step + 1]].name + "."; next = "Next fight"; }
     else if (humanWon) {
       title = "The akhada is yours";
       const first = !unlockedHidden; unlockedHidden = true; try { localStorage.setItem("akhada:legends", "1"); } catch (e) { /* ignore */ }
-      note = first ? "Barbarik lowers his bow. He and his father Ghatotkacha bow to you, and both are yours to play." : "You beat Barbarik in the final fight.";
-      if (first) { buildGrids(); Arcade.toast("Ghatotkacha and Barbarik have joined the akhada"); }
+      // the fighter's own ending, and a star on their portrait for clearing the Arcade
+      const tale = typeof STORY !== "undefined" && STORY.fighters[m.p1];
+      note = (tale ? tale.end + " " : "") + (first ? "Barbarik lowers his bow. He and his father Ghatotkacha are now yours to play." : "");
+      for (const id of [m.p1].concat(m.players === 2 ? [m.p2] : [])) if (!medals.includes(id)) medals.push(id);
+      store.set("medals", medals); store.set("ladder", null);
+      buildGrids(); if (first) Arcade.toast("Ghatotkacha and Barbarik have joined the akhada");
       next = "Play again";
     } else { note = "Fight " + (m.step + 1) + " of " + m.ladder.length + ". The ladder waits."; next = "Try again"; }
   } else next = "Rematch";
   if (m.online) { netMatchOver(w); return; }
   $("end-title").textContent = title;
-  $("end-result").textContent = fighters.filter((f) => f.team === 0).map((f) => f.d.name).join(" and ") + " vs " + fighters.filter((f) => f.team === 1).map((f) => f.d.name).join(" and ");
+  $("end-result").textContent = fighters.filter((f) => f.team === 0).map((f) => f.d.name).join(" and ") + " vs " + fighters.filter((f) => f.team === 1).map((f) => f.d.name).join(" and ") + (m.mode === "dangal" ? ", bout " + m.bout : "");
   const brag = [best > 1 ? "Best combo " + best + " hits" : "", hells ? hells + " Hell move" + (hells > 1 ? "s" : "") : ""].filter(Boolean).join(", ");
   $("end-note").textContent = (note ? note + " " : "") + (brag ? brag + "." : "");
   $("continue").textContent = next; $("continue").dataset.win = humanWon ? "1" : "0";
@@ -598,6 +693,7 @@ $("continue").addEventListener("click", () => {
   if (m.mode === "arcade") {
     if ($("continue").dataset.win === "1") { if (m.step + 1 < m.ladder.length) m.step++; else { Object.assign(m, newLadder(m)); } }
   }
+  if (m.mode === "dangal") { Object.assign(m, { bout: 1, streak: 0, carry: null }); dangalFoe(m); }
   $("card-end").hidden = true; startMatch(m);
 });
 $("again").addEventListener("click", () => { delete $("continue").dataset.resume; delete $("continue").dataset.online; $("continue").disabled = false; $("again").textContent = "Back to select"; NETON = false; if (typeof NET !== "undefined") NET.started = false; paused = false; $("card-end").hidden = true; $("card-menu").hidden = false; state = "menu"; demo(); if (typeof netUi === "function") netUi(); const b = document.querySelector(".pad .pause-btn"); if (b) b.textContent = "Pause"; });
@@ -617,7 +713,11 @@ function update() {
   if (paused) return;
   if (countdown > 0) { countdown--; return; }
   drawing++; ambient(); drawing--;
-  if (state === "intro") { if (++introT >= 110) { state = "fight"; bossOpener(); } tickWorld(true); return; }
+  if (state === "intro") {
+    if (++introT === introLen - 40) S.bell();
+    if (introT >= introLen) { state = "fight"; bossOpener(); }
+    tickWorld(true); return;
+  }
   if (cine) { if (++cine.t >= cine.len) { cine = null; for (const f of fighters) f.evq = []; } return; }
   if (hitstop > 0) { hitstop--; return; }
   if (slowmo > 0) { slowmo--; if (slowmo % 3) return; }
@@ -932,14 +1032,48 @@ function drawFrame() {
   if (state === "loading") { g.fillStyle = "rgba(10,8,14,0.6)"; g.fillRect(0, 0, LW, LH); text(match && match.online ? "Loading, waiting for your opponent" : "Loading", LW / 2, LH / 2, 9, "#f7f4ee"); }
   if (NETON) netDraw();
   if (state === "intro") {
-    const k = introT;
-    if (k < 70) text(match && match.mode === "training" ? "Training" : "Round " + round, LW / 2, LH / 2 - 10, 18, "#f7f4ee", "center", "Newsreader", true);
+    const pre = introLen - 110, k = introT - pre;
+    if (k < 0) drawChallenger(introT, pre);
+    else if (k < 70) {
+      const m = match || {}, dangal = m.mode === "dangal";
+      text(m.mode === "training" ? "Training" : dangal ? "Bout " + m.bout : "Round " + round, LW / 2, LH / 2 - 12, 18, "#f7f4ee", "center", "Newsreader", true);
+      // the round in Hindi, as the akhada announcer calls it; the deciding round is the last one
+      const sub = m.mode === "training" ? "" : dangal ? LEVELS[dangalLvl(m.bout)] + " CPU" + (m.streak ? " · streak " + m.streak : "") : (wins[0] === 1 && wins[1] === 1) || round >= 5 ? "Aakhri daur" : DAUR[round - 1] || "";
+      if (sub) text(sub, LW / 2, LH / 2 + 4, 7.5, "#ffd36a", "center", "Newsreader", true);
+      text(stage.name, LW / 2, LH / 2 + (sub ? 15 : 10), 7, "#e8dcc8");
+    }
     else text("Fight!", LW / 2, LH / 2 - 10, 22 + (k - 70) * 0.1, "#f07ab8", "center", "Newsreader", true);
-    if (k < 70) text(stage.name, LW / 2, LH / 2 + 10, 8, "#e8dcc8");
   }
-  if (state === "ko" && koT < 120) text(roundWinner < 0 ? "Double K.O." : "K.O.", LW / 2, LH / 2 - 14, 26, "#f07ab8", "center", "Newsreader", true);
+  if (state === "ko" && koT < 120) {
+    text(roundWinner < 0 ? "Double K.O." : "K.O.", LW / 2, LH / 2 - 14, 26, "#f07ab8", "center", "Newsreader", true);
+    if (perfect && koT > 20) text("Perfect", LW / 2, LH / 2 + 10, 13, "#ffd36a", "center", "Newsreader", true);
+  }
   if (paused) { g.fillStyle = "rgba(10,8,14,0.55)"; g.fillRect(0, 0, LW, LH); text(TOUCH && !document.documentElement.classList.contains("kbd") ? "Paused. Tap Resume" : "Paused. Press P to resume", LW / 2, LH / 2, 10, "#f7f4ee"); }
   else if (countdown > 0) text(String(Math.ceil(countdown / 30)), LW / 2, LH / 2, 22, "#f07ab8", "center", "Newsreader", true);
+}
+const DAUR = ["Pehla daur", "Doosra daur", "Teesra daur", "Chautha daur"];   // first, second, third, fourth round
+function wrapLines(s, maxW, size, font) {
+  g.font = "500 " + size + "px " + font + ", sans-serif";
+  const out = []; let line = "";
+  for (const w of s.split(" ")) { const t = line ? line + " " + w : w; if (line && g.measureText(t).width > maxW) { out.push(line); line = w; } else line = t; }
+  if (line) out.push(line); return out;
+}
+// before an Arcade fight: the challenger steps up and says why you will not get past them
+function drawChallenger(t, len) {
+  const m = match, id = m && m.ladder && m.ladder[m.step]; if (!id || typeof STORY === "undefined") return;
+  const tale = STORY.fighters[id] || {}, line = id === "barbarik" ? STORY.finalLine : tale.line || "", d = ROSTER[id];
+  g.save(); g.globalAlpha = clamp(Math.min(t / 12, (len - t) / 12), 0, 1);
+  const by = 124, bh = 74;
+  const gr = g.createLinearGradient(0, by, 0, by + bh); gr.addColorStop(0, "rgba(8,6,12,0)"); gr.addColorStop(0.18, "rgba(8,6,12,0.82)"); gr.addColorStop(1, "rgba(8,6,12,0.9)");
+  g.fillStyle = gr; g.fillRect(0, by, LW, bh);
+  const pf = FACE_FR[id], pim = IMG.faces, slide = Math.max(0, 1 - t / 14) * 30;
+  if (pim && pf) { g.save(); g.translate(LW - 14 + slide, by + 14); g.scale(-1, 1); g.drawImage(pim, pf[0], pf[1], pf[2], pf[3], 0, 0, 52, 52); g.restore(); g.strokeStyle = d.col || "#ffd36a"; g.lineWidth = 1; g.strokeRect(LW - 66.5 + slide, by + 13.5, 53, 53); }
+  text(("Fight " + (m.step + 1) + " of " + m.ladder.length + " · " + stage.name).toUpperCase(), 16, by + 18, 5.5, "#ffd36a", "left", "IBM Plex Sans", true);
+  text(d.name, 16, by + 31, 12, "#fff6dc", "left", "Newsreader", true);
+  const lines = wrapLines("“" + line + "”", LW - 100, 7.5, "Newsreader").slice(0, 3);
+  lines.forEach((l, i) => text(l, 16, by + 45 + i * 9.5, 7.5, "#e8dcc8", "left", "Newsreader"));
+  text("Any button skips", LW - 16, LH - 6, 5, "rgba(232,220,200,0.6)", "right");
+  g.restore();
 }
 function drawCine() {
   const c = cine, k = Math.min(1, c.t / 8), out = c.t > c.len - 8 ? (c.len - c.t) / 8 : 1, f = c.f, left = f.team === 0;
@@ -978,7 +1112,7 @@ function drawHud() {
       const mp = f.mp / 500, ready = f.mp >= f.d.moves.H1.mp;
       g.fillStyle = f.mpFlash > 0 && tick % 6 < 3 ? "#ffffff" : ready ? "#ffd36a" : "#4aa3ff"; g.fillRect(left ? bx : bx + w * (1 - mp), y0 + 15, w * mp, 2);
       g.fillStyle = "rgba(255,255,255,0.7)"; for (const m of [0.2, 0.4, 0.6, 0.8]) g.fillRect(left ? bx + w * m : bx + w * (1 - m), y0 + 14, 1, 4);
-      if (ready && f.ctrl[0] === "p") text(f.mp >= f.d.moves.H2.mp && canAwaken(f) ? "AWAKENED" : "HELL", left ? bx + w + 4 : bx - 4, y0 + 16, 5.5, tick % 30 < 20 ? "#ffd36a" : "#fff6dc", left ? "left" : "right", "IBM Plex Sans", true);
+      if (ready) text(f.mp >= f.d.moves.H2.mp && canAwaken(f) ? "AWAKENED" : "HELL", left ? bx + w + 4 : bx - 4, y0 + 16, 5.5, tick % 30 < 20 ? "#ffd36a" : "#fff6dc", left ? "left" : "right", "IBM Plex Sans", true);
       // active buffs: a coloured chip with a draining bar, so it is clear what is on and for how long
       let cx = left ? bx : bx + w;
       for (const k in BUFF_INFO) {
@@ -1005,6 +1139,7 @@ function drawHud() {
   g.fillStyle = "rgba(10,8,14,0.65)"; g.fillRect(LW / 2 - 11, 5, 22, 15);
   const training = match && match.mode === "training";
   text(training ? "∞" : String(Math.max(0, timer)), LW / 2, 13, 10, !training && timer <= 10 ? "#ff8a3a" : "#f7f4ee", "center", "Newsreader", true);
+  if (match && match.mode === "dangal") text("Bout " + match.bout, LW / 2, 26, 6, "#ffd36a", "center", "IBM Plex Sans", true);
   if (training) {
     const live = tick - train.last < 70 && train.hits;
     text(live ? train.hits + " hits, " + train.dmg + " damage" : "Training", LW / 2, 28, 7, live ? "#ffd36a" : "#e8dcc8", "center", "IBM Plex Sans", true);
@@ -1031,7 +1166,7 @@ try { Object.assign(cfg, JSON.parse(localStorage.getItem("akhada:cfg") || "{}"))
 // settings saved by another version of the page are checked before use
 cfg.lvl = [0, 1, 2].includes(cfg.lvl) ? cfg.lvl : 2;
 cfg.stage = Number.isInteger(cfg.stage) && cfg.stage >= -1 && cfg.stage < STAGES.length ? cfg.stage : -1;
-if (!["arcade", "versus", "team", "training", "online"].includes(cfg.mode)) cfg.mode = "arcade";
+if (!["arcade", "dangal", "versus", "team", "training", "online"].includes(cfg.mode)) cfg.mode = "arcade";
 if (!["stand", "block", "cpu"].includes(cfg.dummy)) cfg.dummy = "stand";
 if (![1, 2].includes(cfg.players)) cfg.players = 1;
 cfg.fair = cfg.fair !== false; cfg.infinite = cfg.infinite !== false;
@@ -1055,7 +1190,7 @@ function chips(el, items, cur, onPick) {
    players on the keyboard, player 2 uses the arrows and 1. */
 const SEL = { side: 1, cur: [-1, -1], locked: [false, false] };
 const online = () => cfg.mode === "online";
-const needsP2 = () => !online() && (cfg.mode !== "arcade" || cfg.players === 2);
+const needsP2 = () => !online() && cfg.mode !== "dangal" && (cfg.mode !== "arcade" || cfg.players === 2);
 const twoKeys = () => cfg.players === 2 && ["versus", "team", "arcade"].includes(cfg.mode);
 const selPool = () => online() ? roster().filter((id) => !ROSTER[id].hidden) : roster();
 const selTiles = () => selPool().concat(needsP2() ? ["random"] : []);
@@ -1074,20 +1209,21 @@ function sideInfo(n, id) {
 function buildGrids() {
   if (!roster().includes(cfg.p1) || (online() && ROSTER[cfg.p1].hidden)) cfg.p1 = "rai";
   if (cfg.p2 !== "random" && !roster().includes(cfg.p2)) cfg.p2 = "jatayu";
-  chips($("modes"), [["arcade", "Arcade"], ["versus", "Versus"], ["team", "Team battle"], ["training", "Training"], ["online", "Online β"]], cfg.mode, (v) => { if (v !== "online" && typeof netClose === "function") netClose(); cfg.mode = v; SEL.side = 1; SEL.locked = [false, false]; SEL.cur = [-1, -1]; refresh(); });
+  chips($("modes"), [["arcade", "Arcade"], ["dangal", "Dangal"], ["versus", "Versus"], ["team", "Team battle"], ["training", "Training"], ["online", "Online β"]], cfg.mode, (v) => { if (v !== "online" && typeof netClose === "function") netClose(); cfg.mode = v; SEL.side = 1; SEL.locked = [false, false]; SEL.cur = [-1, -1]; refresh(); });
   const training = cfg.mode === "training";
   chips($("dummy"), [["stand", "Stands still"], ["block", "Always blocks"], ["cpu", "Fights back"]], cfg.dummy, (v) => { cfg.dummy = v; refresh(); });
   chips($("chakra"), [[true, "Infinite chakra"], [false, "Charge it yourself"]], cfg.infinite, (v) => { cfg.infinite = v; refresh(); });
-  $("trainwrap").hidden = !training; $("players").hidden = training || online();
+  const dangal = cfg.mode === "dangal";
+  $("trainwrap").hidden = !training; $("players").hidden = training || online() || dangal;
   chips($("levels"), LEVELS.map((n, i) => [i, n]), cfg.lvl, (v) => { cfg.lvl = v; refresh(); });
   chips($("stages"), [[-1, "Random"]].concat(STAGES.map((s, i) => [i, s.name])), cfg.stage, (v) => { cfg.stage = v; refresh(); });
   chips($("rules"), [[true, "Fair fight"], [false, "Full power"]], cfg.fair, (v) => { cfg.fair = v; refresh(); });
   if (typeof MUSIC !== "undefined") chips($("music"), [[true, "On"], [false, "Off"]], MUSIC.on, (v) => { setMusic(v); buildGrids(); });
-  $("levelwrap").hidden = online() || training && cfg.dummy !== "cpu" || (cfg.players === 2 && cfg.mode === "versus");
-  $("rulewrap").hidden = cfg.mode === "arcade" || online();
-  $("rulenote").textContent = online() ? "" : cfg.mode === "arcade" ? "Eight fights, then the last one. The final bosses fight at full power." : cfg.fair ? "Fair fight: everyone has the same health and power, and one Hell move can only do so much. Awakened moves wait for low health." : (unlockedHidden ? "Full power: Legends and the two who joined at the end" : "Full power: Legends") + " keep their extra health and power. Awakened moves always wait for low health.";
+  $("levelwrap").hidden = online() || dangal || training && cfg.dummy !== "cpu" || (cfg.players === 2 && cfg.mode === "versus");
+  $("rulewrap").hidden = cfg.mode === "arcade" || dangal || online();
+  $("rulenote").textContent = online() ? "" : dangal ? "Dangal: one-round bouts against CPU challengers until you lose. Your health carries over with a third back each bout, and the CPU gets tougher every three bouts. Best streak: " + store.get("dangal", 0) + "." : cfg.mode === "arcade" ? "Eight fights, then the last one. The final bosses fight at full power." : cfg.fair ? "Fair fight: everyone has the same health and power, and one Hell move can only do so much. Awakened moves wait for low health." : (unlockedHidden ? "Full power: Legends and the two who joined at the end" : "Full power: Legends") + " keep their extra health and power. Awakened moves always wait for low health.";
   for (const b of document.querySelectorAll("#players [data-players]")) b.setAttribute("aria-pressed", String(+b.dataset.players === cfg.players));
-  $("stagewrap").hidden = cfg.mode === "arcade";
+  $("stagewrap").hidden = cfg.mode === "arcade" || dangal;
   // the grid
   const tiles = selTiles(), grid = $("grid"); grid.innerHTML = "";
   if (!needsP2()) SEL.side = 1;
@@ -1099,6 +1235,7 @@ function buildGrids() {
     if (id !== "random") b.style.backgroundPosition = (FACE_FR[id][0] / 64) / (ORDER.length - 1) * 100 + "% 0"; else b.textContent = "?";
     b.setAttribute("aria-label", id === "random" ? "Random" : ROSTER[id].name);
     if (id === cfg.p1) b.classList.add("p1");
+    if (medals.includes(id)) { b.classList.add("medal"); b.title = "Cleared the Arcade"; }
     if (needsP2() && id === cfg.p2) b.classList.add("p2");
     if (SEL.cur[0] === i && (SEL.side === 1 || twoKeys())) b.classList.add("cur1");
     if (needsP2() && SEL.cur[1] === i && (SEL.side === 2 || twoKeys())) { b.classList.add("cur2"); b.dataset.t2 = side2Tag(); }
@@ -1111,6 +1248,7 @@ function buildGrids() {
   const mystery = (name, el) => { $("name2").textContent = name; $("el2").textContent = el; $("big2").textContent = "?"; $("big2").style.backgroundImage = "none"; };
   if (online() && !opp) mystery("Your friend", "Picks on their screen");
   if (cfg.mode === "arcade" && cfg.players === 1) mystery("9 challengers", "The Arcade ladder");
+  if (dangal) mystery("Endless challengers", "Dangal");
   $("tag2").textContent = side2Tag();
   $("side1").classList.toggle("active", SEL.side === 1 || twoKeys()); $("side2").classList.toggle("active", SEL.side === 2 || twoKeys());
   $("selhint").textContent = online() ? "Pick your fighter. Your friend picks theirs." : twoKeys() ? "Player 1: WASD and J. Player 2: arrows and 1. Then Fight." : needsP2() ? (SEL.side === 1 ? "Pick your fighter (J or Enter), then the " + ({ CPU: "CPU fighter", Dummy: "dummy", Partner: "partner" }[side2Tag()] || "other fighter") + "." : "Now pick the " + (cfg.mode === "training" ? "dummy" : side2Tag() === "CPU" ? "CPU fighter" : side2Tag().toLowerCase()) + ". L goes back.") : "Pick your fighter, then Fight.";
@@ -1185,11 +1323,24 @@ $("start1").addEventListener("click", () => {
   c.stage = c.stage < 0 ? Math.floor(Math.random() * STAGES.length) : c.stage;
   c.fair = c.mode !== "arcade" && cfg.fair;
   if (c.mode === "arcade") Object.assign(c, newLadder(c));
+  if (c.mode === "dangal") { Object.assign(c, { bout: 1, streak: 0, carry: null, players: 1, foe: null }); dangalFoe(c); }
   // two players need the keyboard; a touch screen on its own plays one
   if (c.mode === "training" || (TOUCH && !document.documentElement.classList.contains("kbd"))) c.players = 1;
   train.hits = train.dmg = train.best = 0; train.last = -999;
+  if (!TOUCH) { const r = $("stage-wrap").getBoundingClientRect(); if (r.top < 0 || r.bottom > innerHeight) $("stage-wrap").scrollIntoView({ block: "center", behavior: "smooth" }); }
+  // a new Arcade ladder opens with the story: Barbarik's arrow, and why your fighter answered it
+  if (c.mode === "arcade" && c.step === 0 && typeof STORY !== "undefined") {
+    const why = (id) => STORY.fighters[id] ? "<p><b>" + ROSTER[id].name + ".</b> " + STORY.fighters[id].why + "</p>" : "";
+    $("story-title").textContent = STORY.title;
+    $("story-text").innerHTML = STORY.intro.map((p) => "<p>" + p + "</p>").join("") + why(c.p1) + (c.players === 2 ? why(c.p2) : "");
+    storyPending = c; $("card-menu").hidden = true; $("card-story").hidden = false; $("story-go").focus({ preventScroll: true });
+    return;
+  }
   startMatch(c);
 });
+let storyPending = null;
+$("story-go").addEventListener("click", () => { const c = storyPending; storyPending = null; $("card-story").hidden = true; if (c) startMatch(c); });
+$("story-back").addEventListener("click", () => { storyPending = null; $("card-story").hidden = true; $("card-menu").hidden = false; });
 addEventListener("keydown", (e) => {
   if (e.code === "Enter" && state === "over" && !$("card-end").hidden && !$("continue").disabled && (document.activeElement || {}).tagName !== "BUTTON") { e.preventDefault(); $("continue").click(); }
 });

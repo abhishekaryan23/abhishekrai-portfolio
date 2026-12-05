@@ -19,8 +19,8 @@ const NET = {
   picks: [null, null], ready: [false, false], rtt: 0, stall: 0, seed: 1, stage: 0, lastPing: 0,
   key: "", want: false, retry: 0, retryT: 0, pc: null, dc: null, peerAck: -1, q: null
 };
-const NBIT = { up: 1, down: 2, left: 4, right: 8, A: 16, J: 32, D: 64, run: 128, charge: 256, touch: 512, chord: 1024, hell: 2048 };
-const ORDER_EV = ["up", "down", "left", "right", "D", "run", "A", "J", "hell"];
+const NBIT = { up: 1, down: 2, left: 4, right: 8, A: 16, J: 32, D: 64, run: 128, charge: 256, touch: 512, chord: 1024, hell: 2048, special: 4096 };
+const ORDER_EV = ["up", "down", "left", "right", "D", "run", "A", "J", "hell", "special"];
 
 function netSend(o) { if (NET.ws && NET.ws.readyState === 1) NET.ws.send(JSON.stringify(o)); }
 const netDirect = () => !!(NET.dc && NET.dc.readyState === "open");
@@ -251,7 +251,7 @@ function netMsg(m) {
       for (const e of m.i) {
         const [t, h, p] = Array.isArray(e) ? e : [];
         // only real button bits for frames near now are accepted
-        if (![t, h, p].every(Number.isInteger) || h < 0 || h > 4095 || p < 0 || p > 4095 || t > NET.t + 64) { netStrike("inputs"); continue; }
+        if (![t, h, p].every(Number.isInteger) || h < 0 || h > 8191 || p < 0 || p > 8191 || t > NET.t + 64) { netStrike("inputs"); continue; }
         if (t < NET.t) continue;   // old frames (a late or repeated packet, normal on the direct link) are simply ignored
         if (t >= NET.t) NET.inp[1 - NET.side].set(t, [h, p]);   // resent frames already played are ignored
       }
