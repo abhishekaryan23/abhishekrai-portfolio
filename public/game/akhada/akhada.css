@@ -112,3 +112,13 @@
 .ak-select .ak-fight.ak-ready { background: #1fa855; border-color: #1fa855; color: #fff; }
 .ak-select .ak-q { font-weight: 600; }
 .ak-select .ak-q.ok { color: #6fe39a; } .ak-select .ak-q.meh { color: #ffd36a; } .ak-select .ak-q.bad { color: #ff8a7a; }
+
+/* full screen on a phone or tablet: the shared layout pins Exit to the top-right corner, which in
+   Akhada is where Player 2's portrait, name and health bar are. Exit and Pause sit side by side
+   just under the HUD instead (the HUD is the top 15% of the 16:9 canvas, centred on the screen) */
+@media (any-pointer: coarse) {
+  .stage-wrap.fs { --ak-cv: min(100vh, 56.25vw); --ak-top: calc((100vh - var(--ak-cv)) / 2 + var(--ak-cv) * 0.155); }
+  @supports (height: 100dvh) { .stage-wrap.fs { --ak-cv: min(100dvh, 56.25vw); --ak-top: calc((100dvh - var(--ak-cv)) / 2 + var(--ak-cv) * 0.155); } }
+  .stage-wrap.fs .fs-exit { top: calc(var(--ak-top) + env(safe-area-inset-top)); right: calc(86px + env(safe-area-inset-right)); }
+  .stage-wrap.fs .pad .pause-btn { top: calc(var(--ak-top) + env(safe-area-inset-top)); }
+}

@@ -13,11 +13,15 @@ const LEVELS = ["Normal", "Hard", "Very hard"];
 const AIP = [
   { react: 22, block: 0.28, spec: 0.010, aggr: 0.55, beat: 0.25, dodge: 0.25, pause: 0.03, hell: 0.004, charge: 0.006, escape: 0.004 },
   { react: 11, block: 0.62, spec: 0.022, aggr: 0.8, beat: 0.6, dodge: 0.55, pause: 0.01, hell: 0.010, charge: 0.02, escape: 0.03 },
-  { react: 4, block: 0.9, spec: 0.04, aggr: 0.97, beat: 0.95, dodge: 0.88, pause: 0, hell: 0.022, charge: 0.035, escape: 0.08 }
+  // Very hard blocks less than you might expect: at 0.9 it turtled, its guard broke, and Hard beat it
+  // 58% of the time. At 0.65 it beats Hard about 69% of the time (same-fighter matches, Fair fight)
+  { react: 4, block: 0.65, spec: 0.04, aggr: 0.97, beat: 0.95, dodge: 0.88, pause: 0, hell: 0.022, charge: 0.035, escape: 0.08 }
 ];
 const H2_HP = 0.3;
-// fair-fight damage taken, tuned from CPU-vs-CPU round-robins: Bhola is wide as well as tall, Jatayu needs no help
-const FAIR_TAKE = { ox: 0.86, jatayu: 0.84 };   // Jatayu, the flagship: a heavy, grounded bruiser
+// fair-fight damage taken, tuned from CPU-vs-CPU round-robins (Very hard, every pair both ways, 6 times):
+// every fighter wins between 39% and 61%. Re-run the round-robin after changing a move's damage
+const FAIR_TAKE = { rai: 0.96, kai: 0.92, rook: 1.02, crane: 0.93, ox: 0.83, rollback: 0.91, surya: 0.99, hima: 0.97, jogi: 1.01,
+  meera: 0.96, ashwatthama: 0.91, jatayu: 0.92, ghatotkacha: 0.86, barbarik: 0.92 };
 // the Awakened Hell move is a last stand for everyone: below 30% HP in every mode (Training lets you try it any time)
 const canAwaken = (f) => f.train || f.hp <= f.maxHp * H2_HP;
 
@@ -118,7 +122,16 @@ function handle(f, ev) {
   }
   if (ev === "A" || ev === "J") {
     if (f.ctrl[0] === "p" && f.hold.chord) { f.pend = null; f.seq = []; return; }
-    if (f.pend && ev === "A") { const p = f.pend; f.pend = null; f.seq = []; doMove(f, p.code === "DFJ" ? "H1" : "H2", p.dir); return; }
+    if (f.pend && ev === "A") {
+      const p = f.pend; f.pend = null; f.seq = [];
+      const hell = p.code === "DFJ" ? "H1" : "H2", m = f.d.moves[hell];
+      // not enough chakra (or not low enough on health) for the Hell move: do the D→J special, or
+      // a jump kick for D↑J, instead of swallowing the input
+      if (m && f.mp >= m.mp && (hell === "H1" || canAwaken(f))) { doMove(f, hell, p.dir); return; }
+      if (p.code === "DFJ") doMove(f, "DFJ", p.dir);
+      else { jump(f); if (f.st === "air") attack(f); }
+      return;
+    }
     const b = seqTail(f);
     if (b) {
       f.seq = [];
@@ -236,7 +249,7 @@ function doMove(f, code, dir) {
   return true;
 }
 function endMove(f) {
-  if (f.code === "H2") {
+  if (f.code === "H2" && state !== "ko") {
     const key = f.uid + ":" + f.hellId;
     for (const t of fighters) if (t.team !== f.team && t.hellBy && t.hellBy[key] != null && alive(t)) {
       const cap = Math.round(t.maxHp * AWAKEN_SHARE * (t.hellClean && t.hellClean[key] ? 1 : 0.5)), left = cap - t.hellBy[key];   // blocked all the way: half
@@ -282,13 +295,18 @@ function updateFighter(f) {
   for (const k of ["burn", "poison", "stun", "marma", "reverse", "slow", "blind", "mark", "frozen"]) if (f.fx[k] > 0) f.fx[k]--;
   if (tick % 4 === 0) { f.hist.push({ x: f.x, y: f.y, hp: f.hp }); if (f.hist.length > 30) f.hist.shift(); }
   for (const a of f.after) a.a -= 0.04; f.after = f.after.filter((a) => a.a > 0);
+  if (f.zap && f.zap.t > 0) f.zap.t--;
+  // a few motes rise off a fighter with a buff (drawn with the ring at its feet). Kept here, at 60 a
+  // second, so a 120 Hz screen does not get twice as many; Math.random, as they never touch the fight
+  const mote = tick % 5 === 0 && !(f.st === "move" && f.mv && f.mv.hell) && f.st !== "charge" && Object.keys(BUFF_COL).find((k) => f.buff[k] > 0);
+  if (mote) parts.push({ x: f.x + (Math.random() - 0.5) * bodyW(f) * 2, y: f.y, z: f.z + Math.random() * bodyH(f), vx: 0, vz: 0.6, life: 22, max: 22, col: BUFF_COL[mote], r: 1.6, add: true });
   if (f.pair && --f.pair.t <= 0) { const q = f.pair; f.pair = null; if (!f.hold.chord && !f.hold.charge) quickMove(f, q.code); }
   if (f.pend && --f.pend.t <= 0) { const p = f.pend; f.pend = null; if (p.code === "DFJ") doMove(f, "DFJ", p.dir); else jump(f); }
 
   // stopped in time (Freeze Frame, Total Rollback): everything waits, then lands at once
   if (f.fx.stopped > 0 || f.lockBy || f.fx.frozen > 0) f.evq = [];
   if (f.fx.stopped > 0) {
-    if (--f.fx.stopped === 0 && f.stoppedDmg) { const d = f.stoppedDmg; f.stoppedDmg = 0; f.hp = Math.max(f.buff.immortal > 0 ? 1 : 0, f.hp - d); pop(f, "-" + d, "#e8c05a", true); S.heavy(); knockdown(f, -f.face * 2, 5); f.stoppedKnock = false; }
+    if (--f.fx.stopped === 0 && f.stoppedDmg && state !== "ko") { const d = f.stoppedDmg; f.stoppedDmg = 0; f.hp = Math.max(f.buff.immortal > 0 ? 1 : 0, f.hp - d); pop(f, "-" + d, "#e8c05a", true); S.heavy(); knockdown(f, -f.face * 2, 5); f.stoppedKnock = false; }
     return;
   }
   if (f.lockBy) {
@@ -560,7 +578,8 @@ function matchOver(w) {
   if (m.online) { netMatchOver(w); return; }
   $("end-title").textContent = title;
   $("end-result").textContent = fighters.filter((f) => f.team === 0).map((f) => f.d.name).join(" and ") + " vs " + fighters.filter((f) => f.team === 1).map((f) => f.d.name).join(" and ");
-  $("end-note").textContent = (note ? note + " " : "") + "Best combo " + best + " hits" + (hells ? ", " + hells + " Hell move" + (hells > 1 ? "s" : "") : "") + ".";
+  const brag = [best > 1 ? "Best combo " + best + " hits" : "", hells ? hells + " Hell move" + (hells > 1 ? "s" : "") : ""].filter(Boolean).join(", ");
+  $("end-note").textContent = (note ? note + " " : "") + (brag ? brag + "." : "");
   $("continue").textContent = next; $("continue").dataset.win = humanWon ? "1" : "0";
   $("card-menu").hidden = true; $("card-end").hidden = false; $("overlay").hidden = false;
 }
@@ -765,7 +784,6 @@ function drawFighter(f) {
   if (buff && !hellOn) {   // a ring of the buff's colour at the feet, and a few motes rising
     g.save(); g.globalCompositeOperation = "lighter"; g.strokeStyle = BUFF_COL[buff]; g.globalAlpha = 0.5 + 0.3 * Math.sin(tick * 0.2); g.lineWidth = 1;
     g.beginPath(); g.ellipse(x, f.y - (f.bob || 0), bodyW(f) * 1.6, 3.2, 0, 0, Math.PI * 2); g.stroke(); g.restore();
-    if (tick % 5 === 0) parts.push({ x: f.x + (Math.random() - 0.5) * bodyW(f) * 2, y: f.y, z: f.z + Math.random() * bodyH(f), vx: 0, vz: 0.6, life: 22, max: 22, col: BUFF_COL[buff], r: 1.6, add: true });
   }
   if (f.st === "charge") animDraw("aura", 0, x, y - bodyH(f) * 0.5, { frame: Math.floor(tick / 4), sc: bodyH(f) / 70, a: 0.9 });
   const blink = (f.st === "getup" || f.inv > 0 && f.st !== "move") && tick % 4 < 2;
@@ -899,7 +917,7 @@ function drawFrame() {
   for (const c of cast) { if (c.d) drawFighter(c); else if (c.kind === "wall") c.draw(c); else c.draw(c); }
   for (const o of objs) if (o.kind === "fx" && o.draw) o.draw(o);
   for (const f of fighters) if (f.st === "move" && f.mv && f.mv.drawFx) f.mv.drawFx(f, f.t);
-  for (const f of fighters) if (f.zap && f.zap.t-- > 0) { g.save(); g.globalCompositeOperation = "lighter"; g.strokeStyle = "#fff38a"; g.lineWidth = 1; g.beginPath(); let px = f.zap.x1 - cam, py = f.zap.y - 30; g.moveTo(px, py); for (let i = 1; i <= 5; i++) { px = lerp(f.zap.x1, f.zap.x2, i / 5) - cam; g.lineTo(px, py + rand(-6, 6)); } g.stroke(); g.restore(); }
+  for (const f of fighters) if (f.zap && f.zap.t > 0) { g.save(); g.globalCompositeOperation = "lighter"; g.strokeStyle = "#fff38a"; g.lineWidth = 1; g.beginPath(); let px = f.zap.x1 - cam, py = f.zap.y - 30; g.moveTo(px, py); for (let i = 1; i <= 5; i++) { px = lerp(f.zap.x1, f.zap.x2, i / 5) - cam; g.lineTo(px, py + rand(-6, 6)); } g.stroke(); g.restore(); }
   drawParts();
   drawAmbient();
   for (const t of texts) { g.globalAlpha = Math.min(1, t.life / 20); text(t.msg, t.x - cam, t.y, t.big ? 9 : 7, t.col, "center", t.big ? "Newsreader" : "IBM Plex Sans", true); g.globalAlpha = 1; }

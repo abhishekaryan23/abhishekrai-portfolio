@@ -14,7 +14,7 @@
 "use strict";
 
 const NET = {
-  ws: null, side: 0, code: "", peer: false, started: false, D: 6, t: 0,
+  ws: null, side: 0, hello: false, code: "", peer: false, started: false, D: 6, t: 0,
   inp: [new Map(), new Map()], out: [], press: 0, ev: [], endAt: -1, snaps: new Map(), later: new Map(), strikes: 0, meSet: false, peerSet: false,
   picks: [null, null], ready: [false, false], rtt: 0, stall: 0, seed: 1, stage: 0, lastPing: 0,
   key: "", want: false, retry: 0, retryT: 0, pc: null, dc: null, peerAck: -1, q: null
@@ -180,7 +180,7 @@ function netSeat() { try { const s = JSON.parse(sessionStorage.getItem(SEAT) || 
 function netCode() { const a = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789", b = new Uint8Array(5); crypto.getRandomValues(b); return [...b].map((x) => a[x % a.length]).join(""); }
 function netOpen(code, role, key) {
   netClose(true);
-  NET.code = code; NET.peer = false; NET.picks = [null, null]; NET.want = true;
+  NET.code = code; NET.peer = false; NET.picks = [null, null]; NET.want = true; NET.hello = false;   // host or guest is known once the room says hello
   if (role !== "back") NET.key = key || netRand(16);
   const ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/api/akhada/room/" + code + "?role=" + role + "&key=" + NET.key);
   NET.ws = ws;
@@ -230,7 +230,7 @@ function netLost(why) {
   }
 }
 function netMsg(m) {
-  if (m.type === "hello") { NET.side = m.side; NET.retry = 0; netSeatSave(); netShare(NET.side === 0 ? NET.code : null); netStatus(NET.side === 0 ? "Your room is ready. Send the invite link to a friend (room code " + NET.code + "). Waiting for them to join… You can switch to WhatsApp; the room stays open." : "In your friend's room. Waiting for them…"); netUi(); netSend({ k: "pick", id: cfg.p1 }); return; }
+  if (m.type === "hello") { NET.side = m.side; NET.hello = true; NET.retry = 0; netSeatSave(); netShare(NET.side === 0 ? NET.code : null); netStatus(NET.side === 0 ? "Your room is ready. Send the invite link to a friend (room code " + NET.code + "). Waiting for them to join… You can switch to WhatsApp; the room stays open." : "In your friend's room. Waiting for them…"); netUi(); netSend({ k: "pick", id: cfg.p1 }); return; }
   if (m.type === "peer") {
     if (NET.started || state === "loading") netLost("Your opponent reconnected; the fight could not continue.");
     NET.peer = true; NET.meSet = NET.peerSet = false; netShare(null);
@@ -373,7 +373,8 @@ function netQualityText() {
   if (!NET.peer) return "";
   const q = NET.q; if (!q || !q.done) return "Checking the connection…";
   const ms = Math.round(q.med), jit = Math.round(q.jit), how = netDirect() ? "direct" : "via relay";
-  const grade = ms < 70 ? "great" : ms < 130 ? "good" : ms < 220 ? "playable" : "laggy, try Wi-Fi or a closer friend";
+  // over the relay the delay is mostly the route to the room's server, not the friend's distance
+  const grade = ms < 70 ? "great" : ms < 130 ? "good" : ms < 220 ? "playable" : netDirect() ? "laggy, try Wi-Fi" : "laggy: the route through the game's server is slow; a direct link may still connect";
   return "Connection: " + ms + " ms (\u00b1" + jit + ") \u00b7 " + how + " \u00b7 " + grade;
 }
 // input delay from the measured ping: half the round trip plus the jitter, and one frame to spare
@@ -387,13 +388,14 @@ function netUi() {
   const inRoom = !!NET.ws || (NET.want && !!NET.code);
   $("net-create").hidden = inRoom; $("net-joinrow").hidden = inRoom; $("net-leave").hidden = !inRoom;
   if (!inRoom) netShare(null);
-  $("stagewrap").hidden = !(inRoom && NET.side === 0);
+  const host = NET.hello && NET.side === 0;
+  $("stagewrap").hidden = !(inRoom && host);
   NET.picks[NET.side] = cfg.p1;
   const b = $("start1");
-  b.textContent = !inRoom ? "Create an invite link first" : NET.side === 0
+  b.textContent = !inRoom ? "Create an invite link first" : !NET.hello ? "Joining the room…" : NET.side === 0
     ? (!NET.peer ? "Waiting for your friend" : !NET.peerSet ? "Waiting for your friend to be ready" : !(NET.q && NET.q.done) ? "Checking the connection…" : "Start online fight")
     : (!NET.peer ? "Waiting for the room" : NET.meSet ? "Ready \u2713 (tap to cancel)" : "I'm ready");
-  b.disabled = !inRoom || !NET.peer || (NET.side === 0 && !(NET.peerSet && NET.q && NET.q.done));
+  b.disabled = !inRoom || !NET.hello || !NET.peer || (NET.side === 0 && !(NET.peerSet && NET.q && NET.q.done));
   b.classList.toggle("ak-ready", inRoom && NET.side === 1 && NET.meSet);
   const op = NET.picks[1 - NET.side];
   $("net-opp").textContent = NET.peer ? "Your friend picked " + (op ? ROSTER[op].name : "…") + (NET.side === 0 && NET.peerSet ? " and is ready." : ".") : "";

@@ -328,6 +328,7 @@ function melee(f, h) {
 function hurt(t, dmg, o) {
   const src = o.src;
   if (!alive(t) || t.inv > 0 || t.st === "down" || t.st === "getup" || t.fx.sky || t.hide) return false;
+  if (state === "ko") return false;   // the round has been called: shots and zones still in the air cannot change it
   if (t.st === "move" && t.mv && t.mv.counter && t.t < t.mv.len - 6 && src && src !== t) { t.mv.counter(t, src); return false; }
   const dir = Math.sign(t.x - (o.fromX != null ? o.fromX : src ? src.x : t.x)) || -t.face;
   // combos lose punch the longer they run, so nothing loops forever

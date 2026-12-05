@@ -10,8 +10,10 @@ Live at /game/akhada/. 14 fighters (12 + Ghatotkacha and Barbarik, hidden until 
 500 bar; passive refill is tiny, hold J+K+L (P2 1+2+3, touch Charge) to charge. Balance rules: stagger
 (4th non-knockdown hit knocks down), Escape (Defend while hit, 100 chakra), no hits on down/getup, corner
 push-back, ground-only earth/floor attacks, juggle height cap, control-effect immunity, Fair fight
-(500 HP for all, Hell damage cap 150/190, size-based damage taken). CPU-vs-CPU round-robin under Fair
-fight: every fighter between 38% and 60% wins. The sections below are the original plan.
+(500 HP for all, Hell damage cap 150/190, a tuned damage-taken factor per fighter). CPU-vs-CPU round-robin
+under Fair fight (Very hard, every pair both ways, 6 times, December 2026): every fighter wins between 39% and
+61%. Arcade is 9 fights: regular fighters, then Ashwatthama, Jatayu and Ghatotkacha, then Barbarik.
+Fixes and the ranked list of improvements: AKHADA-FIX-PLAN.md. The sections below are the original plan.
 
 ## Modes
 | Mode | Who | Notes |
