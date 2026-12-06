@@ -19,6 +19,9 @@ const NET = {
   picks: [null, null], ready: [false, false], rtt: 0, stall: 0, seed: 1, stage: 0, lastPing: 0,
   key: "", want: false, retry: 0, retryT: 0, pc: null, dc: null, peerAck: -1, q: null
 };
+// the rules version: two pages with different rules would play different fights, so a room whose
+// players are on different versions cannot start (bump it whenever the fight itself changes)
+const NET_V = 2;
 const NBIT = { up: 1, down: 2, left: 4, right: 8, A: 16, J: 32, D: 64, run: 128, charge: 256, touch: 512, chord: 1024, hell: 2048, special: 4096 };
 const ORDER_EV = ["up", "down", "left", "right", "D", "run", "A", "J", "hell", "special"];
 
@@ -180,7 +183,7 @@ function netSeat() { try { const s = JSON.parse(sessionStorage.getItem(SEAT) || 
 function netCode() { const a = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789", b = new Uint8Array(5); crypto.getRandomValues(b); return [...b].map((x) => a[x % a.length]).join(""); }
 function netOpen(code, role, key) {
   netClose(true);
-  NET.code = code; NET.peer = false; NET.picks = [null, null]; NET.want = true; NET.hello = false;   // host or guest is known once the room says hello
+  NET.code = code; NET.peer = false; NET.oldPeer = false; NET.picks = [null, null]; NET.want = true; NET.hello = false;   // host or guest is known once the room says hello
   if (role !== "back") NET.key = key || netRand(16);
   const ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/api/akhada/room/" + code + "?role=" + role + "&key=" + NET.key);
   NET.ws = ws;
@@ -230,16 +233,16 @@ function netLost(why) {
   }
 }
 function netMsg(m) {
-  if (m.type === "hello") { NET.side = m.side; NET.hello = true; NET.retry = 0; netSeatSave(); netShare(NET.side === 0 ? NET.code : null); netStatus(NET.side === 0 ? "Your room is ready. Send the invite link to a friend (room code " + NET.code + "). Waiting for them to join… You can switch to WhatsApp; the room stays open." : "In your friend's room. Waiting for them…"); netUi(); netSend({ k: "pick", id: cfg.p1 }); return; }
+  if (m.type === "hello") { NET.side = m.side; NET.hello = true; NET.retry = 0; netSeatSave(); netShare(NET.side === 0 ? NET.code : null); netStatus(NET.side === 0 ? "Your room is ready. Send the invite link to a friend (room code " + NET.code + "). Waiting for them to join… You can switch to WhatsApp; the room stays open." : "In your friend's room. Waiting for them…"); netUi(); netSend({ k: "pick", id: cfg.p1, v: NET_V }); return; }
   if (m.type === "peer") {
     if (NET.started || state === "loading") netLost("Your opponent reconnected; the fight could not continue.");
     NET.peer = true; NET.meSet = NET.peerSet = false; netShare(null);
     // try the direct link, and test the ping; test again once the direct link is up
     netRtcStart(); netProbe(); setTimeout(() => { if (NET.peer && netDirect()) netProbe(); }, 2600);
     netEndUi();
-    netStatus(NET.side === 0 ? "Your friend joined. Pick fighters; you can start once they press Ready." : "You're in your friend's room. Pick your fighter, then press I'm ready."); netSend({ k: "pick", id: cfg.p1 }); netUi(); return; }
+    netStatus(NET.side === 0 ? "Your friend joined. Pick fighters; you can start once they press Ready." : "You're in your friend's room. Pick your fighter, then press I'm ready."); netSend({ k: "pick", id: cfg.p1, v: NET_V }); netUi(); return; }
   if (m.type === "left") {
-    NET.peer = false; NET.meSet = NET.peerSet = false; NET.q = null; netRtcStop();
+    NET.peer = false; NET.oldPeer = false; NET.meSet = NET.peerSet = false; NET.q = null; netRtcStop();
     // the room is still open: the host can send the same invite link again
     if (NET.side === 0) { netShare(NET.code); netStatus("Your friend left. Send the invite link again to play someone else."); }
     else netStatus("Your friend left the room.");
@@ -260,7 +263,7 @@ function netMsg(m) {
     case "ev": if (NET.side === 1 && m.e && m.e.kind === "end" && Number.isInteger(m.e.at) && [-1, 0, 1].includes(m.e.w) && m.e.at > NET.t - 2) NET.ev.push(m.e); else netStrike("event"); break;
     case "void": netVoid(false); break;
     case "fix": netFix(m); break;
-    case "pick": if (typeof m.id === "string" && ROSTER[m.id] && !ROSTER[m.id].hidden) { NET.picks[1 - NET.side] = m.id; if (NET.side === 0) NET.peerSet = false; netUi(); } break;   // a new pick means Ready again
+    case "pick": if (typeof m.id === "string" && ROSTER[m.id] && !ROSTER[m.id].hidden) { NET.picks[1 - NET.side] = m.id; NET.oldPeer = m.v !== NET_V; if (NET.side === 0) NET.peerSet = false; netUi(); } break;   // a new pick means Ready again
     case "set": if (NET.side === 0) { NET.peerSet = m.on === true; netUi(); netEndUi(); } break;
     case "start": if (NET.side === 1 && !NET.started) netBegin(m); break;
     case "abort": NET.ready = [false, false]; if (state === "loading" || NET.started) netLost("Your opponent left before the fight started."); break;
@@ -396,6 +399,7 @@ function netUi() {
     ? (!NET.peer ? "Waiting for your friend" : !NET.peerSet ? "Waiting for your friend to be ready" : !(NET.q && NET.q.done) ? "Checking the connection…" : "Start online fight")
     : (!NET.peer ? "Waiting for the room" : NET.meSet ? "Ready \u2713 (tap to cancel)" : "I'm ready");
   b.disabled = !inRoom || !NET.hello || !NET.peer || (NET.side === 0 && !(NET.peerSet && NET.q && NET.q.done));
+  if (NET.peer && NET.oldPeer) { b.textContent = "Different game versions: both of you reload the page"; b.disabled = true; }
   b.classList.toggle("ak-ready", inRoom && NET.side === 1 && NET.meSet);
   const op = NET.picks[1 - NET.side];
   $("net-opp").textContent = NET.peer ? "Your friend picked " + (op ? ROSTER[op].name : "…") + (NET.side === 0 && NET.peerSet ? " and is ready." : ".") : "";

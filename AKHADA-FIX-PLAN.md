@@ -185,4 +185,17 @@ Built on the same branch after the first review:
   bouts, best streak saved.
 
 Fair fight round-robin after these changes (Berserk, every pair both ways, 6 times): every fighter wins
-44–60% (Cheel 0.93 → 0.97, Surya 0.99 → 0.95). Berserk beats Hard about 61% of the time.
+about 40–60%, and one run differs from the next by about 5 points (Cheel 0.93 → 0.97, Surya 0.99 → 0.95,
+Barbarik 0.92 → 0.89). Berserk beats Hard about 61% of the time.
+
+Review: Fable needed usage credits again, so the review ran on Opus. Fixed from it:
+- Must-fix: a rare crash (old code). Surya's Surya Grahan beam read `f.beam` after a hit that Raghav's
+  Counter Stance turned into a knockdown, which had cleared the beam. It now re-checks.
+- Must-fix: a slowed or time-stopped thrower dropped the opponent before the slam. The hold now lasts
+  the whole throw.
+- The CPU threw a blocking player almost at once. It now waits until the guard has been up for a
+  moment, rolls less often, and has a cooldown.
+- Continue after winning a fight now offers the next fight.
+- The medal no longer hides the select cursor; the old Special button colours were removed.
+- Online rooms now carry a rules version (`NET_V`). Two pages on different versions cannot start a
+  fight; the button says to reload.

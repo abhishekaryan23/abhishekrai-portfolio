@@ -19,10 +19,10 @@ const AIP = [
 ];
 const H2_HP = 0.3;
 // fair-fight damage taken, tuned from CPU-vs-CPU round-robins (Berserk, every pair both ways, 6 times):
-// every fighter wins between 44% and 60% (with the throw, counters and First attack). Re-run the
-// round-robin after changing a move's damage
+// every fighter wins about 40-60% (with the throw, counters and First attack; one run differs from the
+// next by about 5 points). Re-run the round-robin after changing a move's damage
 const FAIR_TAKE = { rai: 0.96, kai: 0.92, rook: 1.02, crane: 0.97, ox: 0.83, rollback: 0.91, surya: 0.95, hima: 0.97, jogi: 1.01,
-  meera: 0.96, ashwatthama: 0.91, jatayu: 0.92, ghatotkacha: 0.86, barbarik: 0.92 };
+  meera: 0.96, ashwatthama: 0.91, jatayu: 0.92, ghatotkacha: 0.86, barbarik: 0.89 };
 // the Awakened Hell move is a last stand for everyone: below 30% HP in every mode (Training lets you try it any time)
 const canAwaken = (f) => f.train || f.hp <= f.maxHp * H2_HP;
 
@@ -42,7 +42,7 @@ function onDown(code) {
   }
   const k = keyOf(code); if (!k) return;
   keysDown.add(code);
-  if (state === "intro" && introT < introLen - 110 && !NETON && ["A", "J", "D", "hell"].includes(k[1])) { introT = introLen - 110; return; }   // skip the challenger's line
+  if (state === "intro" && introT < introLen - 110 && !NETON && ["A", "J", "D", "hell", "special", "charge"].includes(k[1])) { introT = introLen - 110; return; }   // skip the challenger's line
   if (NETON) { netPress(k[1]); return; }   // online: the press travels with this tick's input
   const f = human(k[0]); if (f && !paused && !cine && countdown <= 0) f.evq.push(k[1]);
 }
@@ -179,7 +179,7 @@ function quickMove(f, code) {
   if (f.mp < QUICK_MP) { if (f.ctrl[0] === "p") { pop(f, "Not enough chakra", "#9fd0ff"); f.mpFlash = 20; } S.no(); return false; }
   if (f.st === "air") { f.z = 0; f.vz = 0; f.vx = 0; }
   const v = code === "QD" && throwTarget(f);
-  if (v) { f.mp -= QUICK_MP; faceTo(f, v); startMove(f, THROW, "QT"); if (lock(f, v, 30)) { pop(f, THROW.name, "#ffcf8a", true); S.heavy(); return true; } setSt(f, "idle"); f.mp += QUICK_MP; }
+  if (v) { f.mp -= QUICK_MP; faceTo(f, v); startMove(f, THROW, "QT"); if (lock(f, v, THROW.len * 3)) { pop(f, THROW.name, "#ffcf8a", true); S.heavy(); return true; } setSt(f, "idle"); f.mp += QUICK_MP; }
   f.mp -= QUICK_MP; startMove(f, m, code); pop(f, m.name, f.d.col);
   return true;
 }
@@ -352,7 +352,7 @@ function updateFighter(f) {
   const mote = tick % 5 === 0 && !f.hide && !(f.st === "move" && f.mv && f.mv.hell) && f.st !== "charge" && Object.keys(BUFF_COL).find((k) => f.buff[k] > 0);
   if (mote) parts.push({ x: f.x + (Math.random() - 0.5) * bodyW(f) * 2, y: f.y, z: f.z + Math.random() * bodyH(f), vx: 0, vz: 0.6, life: 22, max: 22, col: BUFF_COL[mote], r: 1.6, add: true });
   // gold sparks rise off anyone (you or the CPU) with a Hell move ready, so you can see it coming
-  else if (tick % 7 === 0 && !f.hide && alive(f) && f.st !== "charge" && f.mp >= f.d.moves.H1.mp && state === "fight") parts.push({ x: f.x + (Math.random() - 0.5) * bodyW(f) * 1.6, y: f.y, z: f.z + Math.random() * bodyH(f) * 0.8, vx: 0, vz: 0.7, life: 20, max: 20, col: "#ffd36a", r: 1.4, add: true });
+  else if (tick % 7 === 0 && !f.hide && alive(f) && f.st !== "charge" && f.mp >= f.d.moves.H1.mp && state === "fight" && !f.train) parts.push({ x: f.x + (Math.random() - 0.5) * bodyW(f) * 1.6, y: f.y, z: f.z + Math.random() * bodyH(f) * 0.8, vx: 0, vz: 0.7, life: 20, max: 20, col: "#ffd36a", r: 1.4, add: true });
   if (f.pair && --f.pair.t <= 0) { const q = f.pair; f.pair = null; if (!f.hold.chord && !f.hold.charge) quickMove(f, q.code); }
   if (f.pend && --f.pend.t <= 0) { const p = f.pend; f.pend = null; if (p.code === "DFJ") doMove(f, "DFJ", p.dir); else jump(f); }
 
@@ -528,7 +528,8 @@ function aiThink(f) {
   if (ady > 5) { f.hold.my = Math.sign(dy); return; }
   if (adx < 14) { f.hold.mx = -dir; return; }
   const punish = tg.st === "move" && tg.mv && tg.mv.len && tg.t > tg.mv.len - 14;
-  if ((tg.st === "block" || tg.st === "charge") && f.mp >= QUICK_MP && rnd() < [0.02, 0.05, 0.08][A.lvl] && throwTarget(f) === tg) { if (quickMove(f, "QD")) return; }   // a turtle gets thrown
+  // a turtle gets thrown: only once the guard has been up a moment, and not again straight away
+  if ((tg.st === "charge" || (tg.st === "block" && tg.t > 16)) && tick > (A.throwT || 0) && f.mp >= QUICK_MP && rnd() < [0.01, 0.025, 0.04][A.lvl] && throwTarget(f) === tg) { A.throwT = tick + 150; if (quickMove(f, "QD")) return; }
   if (tg.st === "block" && A.lvl >= 1 && rnd() < 0.06) { if (f.mp >= 240 && doMove(f, pick(["DDA", "DUA"]), dir)) return; }
   if (punish || tick >= A.nextA) { A.nextA = tick + (A.lvl === 2 ? 8 : 14) + Math.floor(rand(0, 8)); if (rnd() < P.aggr) f.evq.push("A"); }
 }
@@ -661,7 +662,7 @@ function matchOver(w) {
     note = (m.streak ? m.streak + " bout" + (m.streak > 1 ? "s" : "") + " won in a row. " : "No bouts won this time. ") + (m.streak && m.streak >= best ? "Your best streak." : "Best streak: " + best + ".") + (foe ? " " + foe.d.name + " ended it in bout " + m.bout + "." : "");
     next = "Go again";
   } else if (m.mode === "arcade") {
-    if (humanWon && m.step + 1 < m.ladder.length) { note = "Next: " + ROSTER[m.ladder[m.step + 1]].name + " at " + STAGES[m.stages[m.step + 1]].name + "."; next = "Next fight"; }
+    if (humanWon && m.step + 1 < m.ladder.length) { store.set("ladder", { p1: m.p1, p2: m.p2, players: m.players, ladder: m.ladder, stages: m.stages, step: m.step + 1 }); note = "Next: " + ROSTER[m.ladder[m.step + 1]].name + " at " + STAGES[m.stages[m.step + 1]].name + "."; next = "Next fight"; }
     else if (humanWon) {
       title = "The akhada is yours";
       const first = !unlockedHidden; unlockedHidden = true; try { localStorage.setItem("akhada:legends", "1"); } catch (e) { /* ignore */ }
@@ -1073,7 +1074,7 @@ function drawChallenger(t, len) {
   text(d.name, 16, by + 31, 12, "#fff6dc", "left", "Newsreader", true);
   const lines = wrapLines("“" + line + "”", LW - 100, 7.5, "Newsreader").slice(0, 3);
   lines.forEach((l, i) => text(l, 16, by + 45 + i * 9.5, 7.5, "#e8dcc8", "left", "Newsreader"));
-  text("Any button skips", LW - 16, LH - 6, 5, "rgba(232,220,200,0.6)", "right");
+  text("Attack or Jump skips", LW - 16, LH - 6, 5, "rgba(232,220,200,0.6)", "right");
   g.restore();
 }
 function drawCine() {
@@ -1274,7 +1275,7 @@ function pickTile(i) {
   else if (id !== "random") {
     cfg.p1 = id; SEL.cur[0] = i; SEL.locked[0] = true;
     if (needsP2() && !twoKeys()) { SEL.side = 2; SEL.cur[1] = Math.max(0, selTiles().indexOf(cfg.p2)); }
-    if (online() && typeof netSend === "function") { netSend({ k: "pick", id }); if (NET.side === 1) NET.meSet = false; }   // a new pick: press Ready again
+    if (online() && typeof netSend === "function") { netSend({ k: "pick", id, v: NET_V }); if (NET.side === 1) NET.meSet = false; }   // a new pick: press Ready again
   }
   refresh();
 }

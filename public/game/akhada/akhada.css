@@ -19,10 +19,8 @@
 .stage-wrap.fs .pad button.ak-def { border-color: #9fd0ff; color: #9fd0ff; }
 .pad button.ak-charge { border-color: #4aa3ff; color: #2a7fd8; }
 .stage-wrap.fs .pad button.ak-charge { border-color: #7fc4ff; color: #7fc4ff; }
-.pad button.ak-sp { border-color: var(--accent); color: var(--accent); }
 .pad button.ak-hell { border-color: #c99a2e; color: #b07d10; font-weight: 700; }
 .stage-wrap.fs .pad .act.six { grid-template-columns: repeat(2, 66px); grid-template-rows: 44px repeat(2, 66px); }
-.stage-wrap.fs .pad button.ak-sp { border-color: #f07ab8; color: #f07ab8; }
 .stage-wrap.fs .pad button.ak-hell { border-color: #ffd36a; color: #ffd36a; }
 @media (max-width: 420px) { .pad .act.six { grid-template-columns: repeat(2, 56px); grid-template-rows: 36px repeat(2, 52px); gap: 8px; } }
 @media (any-pointer: coarse) and (min-width: 700px) {
@@ -132,7 +130,6 @@
 /* the Special button (Defend tap that never blocks), next to Hell; Arcade medals; the story card */
 .pad button.ak-sp { border-color: #c38bff; color: #8a4fd0; font-weight: 600; }
 .stage-wrap.fs .pad button.ak-sp { color: #d8b4ff; }
-.ak-tile.medal { box-shadow: inset 0 -3px 0 #ffd36a; }
 .ak-tile.medal:not(.cur1)::after { content: "★"; position: absolute; bottom: -1px; right: 2px; font-size: 11px; line-height: 1; color: #ffd36a; text-shadow: 0 0 3px #000, 0 0 2px #000; pointer-events: none; }
 .ak-tile.cur1.medal::after { content: "1P ★"; }
 .ak-story { max-width: 560px; }

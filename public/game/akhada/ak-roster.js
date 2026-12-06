@@ -247,11 +247,12 @@ const ROSTER = {
           if (t === 50) { S.boom(); f.beam = { x: tg ? tg.x : f.x + f.face * 80, w: 18 }; }
           if (f.beam && t >= 50 && t < 104) {
             if (tg) f.beam.x = lerp(f.beam.x, tg.x, 0.04);
-            if (t % 4 === 0) for (const o of foesOf(f)) if (Math.abs(o.x - f.beam.x) < f.beam.w + o.d.w) hitT(f, o, 9, { hell: true, eff: "burn", dur: 80, fromX: f.beam.x, spark: "#ffe28a" });
-            flame(f.beam.x + rand(-f.beam.w, f.beam.w), stage.y0 + rand(0, 50), 2);
+            // a hit can be countered (Raghav's stance), which ends this move and clears the beam mid-loop
+            if (t % 4 === 0) for (const o of foesOf(f)) if (f.beam && Math.abs(o.x - f.beam.x) < f.beam.w + o.d.w) hitT(f, o, 9, { hell: true, eff: "burn", dur: 80, fromX: f.beam.x, spark: "#ffe28a" });
+            if (f.beam) flame(f.beam.x + rand(-f.beam.w, f.beam.w), stage.y0 + rand(0, 50), 2);
           }
           if (t === 104) f.beam = null;
-        }, beat: (f) => { if (f.beam) { f.beam.w += 6; for (const o of foesOf(f)) if (Math.abs(o.x - f.beam.x) < f.beam.w + o.d.w) hitT(f, o, 20, { hell: true, fromX: f.beam.x }); } },
+        }, beat: (f) => { if (f.beam) { f.beam.w += 6; for (const o of foesOf(f)) if (f.beam && Math.abs(o.x - f.beam.x) < f.beam.w + o.d.w) hitT(f, o, 20, { hell: true, fromX: f.beam.x }); } },
         drawFx: (f, t) => {
           const bx = f.beam ? f.beam.x : (nearest(f) || f).x;
           fxDraw("eclipse", bx - cam, 28, { sc: Math.min(1, t / 40) * 0.55 });
