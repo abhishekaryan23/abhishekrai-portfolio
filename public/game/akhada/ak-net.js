@@ -226,7 +226,7 @@ function netLost(why) {
   if (state === "fight" || state === "intro" || state === "ko" || state === "loading") {
     if (why && NET.peer) netSend({ k: "abort" });
     NET.started = false; NETON = false;
-    $("end-title").textContent = why ? "Fight stopped" : "Your opponent left"; $("end-result").textContent = ""; $("end-note").textContent = why || "The fight could not continue.";
+    $("end-hindi").textContent = ""; $("share").hidden = true; $("end-title").textContent = why ? "Fight stopped" : "Your opponent left"; $("end-result").textContent = ""; $("end-note").textContent = why || "The fight could not continue.";
     $("continue").textContent = "Rematch"; $("continue").disabled = !(NET.peer && NET.side === 0); $("continue").dataset.online = "1"; $("again").textContent = "Back to the room";
     state = "over"; $("card-menu").hidden = true; $("card-end").hidden = false; $("overlay").hidden = false;
     NET.meSet = NET.peerSet = false; if (NET.peer) netEndUi();

@@ -199,3 +199,28 @@ Review: Fable needed usage credits again, so the review ran on Opus. Fixed from 
 - The medal no longer hides the select cursor; the old Special button colours were removed.
 - Online rooms now carry a rules version (`NET_V`). Two pages on different versions cannot start a
   fight; the button says to reload.
+
+### Third round: the rest of the list
+
+- **Hindi touches:** "Shuru!" under "Fight!", and a kicker on the result card (Jeet!, Haar, Barabar,
+  Dangal khatam, Akhada aapka hai, Abhyaas). (Improvement 7, romanised rather than Devanagari.)
+- **Records (9):** the fastest Arcade clear (fighting time) and longest combo per fighter, shown
+  next to the ★ on the select screen.
+- **Readability (11):** the HELL tag shows the chakra number; Training shows your last presses.
+  (No Hell tag on Training fighters whose bar is always full.)
+- **Training combo trials (10):** three per fighter, kept in this browser.
+- **CPU personalities (8):** zoners (Cheel, Surya, Ashwatthama, Barbarik, Hima, Jogi) keep their
+  distance and shoot, rushers (Meera, Rai, Kai, Jatayu) run in, grapplers (Bhola, Ghatotkacha) throw
+  more. Raghav and Mr. Rollback mix it up.
+- **Daily challenge (16):** fighters, stage, CPU level and a twist from the date; a streak of days.
+- **Share (part of 13):** a Share button on the result card (the phone's share sheet, or WhatsApp).
+- **Balance script (5):** `tools/akhada-balance.js`, pasted into the browser console.
+- **Fair fight:** retuned after the CPU personalities; every fighter about 40–60% (one fighter can
+  move up to 10 points between runs). Berserk beats Hard about 60–65%.
+
+Not built, and why:
+- **12, the ring edge:** a rope or mud ridge would be drawn over the painted stages and change the
+  rules at the walls; it waits for the mitti stage (15).
+- **15, the mitti akhada stage:** needs a new painted panorama (OpenArt), which needs your OK.
+- **13, the rest of online** (rematch with the same fighters, best of 3/5) and TURN: online needs a
+  two-device test, and TURN needs a key from your Cloudflare dashboard.

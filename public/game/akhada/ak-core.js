@@ -256,7 +256,7 @@ function shoot(f, o) {
   const dir = o.dir || f.face, p = add(Object.assign({
     team: f.team, owner: f, x: f.x + dir * (o.dx == null ? 18 : o.dx), y: f.y + (o.dy || 0), z: f.z + (o.z == null ? 26 : o.z),
     vx: dir * (o.spd || 4), vy: o.vy || 0, vz: o.vz || 0, grav: o.grav || 0, life: o.life || 140, dir,
-    w: o.w || 10, h: o.h || 10, pierce: o.pierce || 1, power: o.power || 1, sc: o.sc || 1, kind: "shot"
+    w: o.w || 10, h: o.h || 10, pierce: o.pierce || 1, power: o.power || 1, sc: o.sc || 1, kind: "shot", mvCode: f.code
   }, o));
   // note: o.z, when given, is the height above the floor, not above the shooter
   p.update = shotUpdate; p.draw = o.draw || shotDraw; f.kick = tick;
@@ -415,6 +415,7 @@ function hurt(t, dmg, o) {
   if (src) {
     src.mp = Math.min(500, src.mp + (o.hell ? 0 : dmg * 0.45)); src.combo++; src.comboT = 70; src.maxCombo = Math.max(src.maxCombo, src.combo);
     if (src.st === "move" && src.mv && !src.mv.hell) src.cancel = 22;   // a special that lands can cancel into a Hell move
+    if (src.train && src.ctrl === "p0") trialHit(src, o.mvCode || (src.st === "move" ? src.code : null));   // Training combo trials
     if (src.buff.charge && !o.hell) { o = Object.assign({}, o, { eff: "stun", dur: 26 }); if (--src.buff.chargeN <= 0) src.buff.charge = 0; }
     if (src.buff.sun && !o.eff && !(o.hell && awaken)) o = Object.assign({}, o, { eff: "burn", dur: 90 });
   }

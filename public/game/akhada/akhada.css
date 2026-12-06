@@ -134,3 +134,6 @@
 .ak-tile.cur1.medal::after { content: "1P ★"; }
 .ak-story { max-width: 560px; }
 .ak-story p { font-size: 0.92rem; line-height: 1.5; }
+.ak-hindi { margin: 0 0 2px !important; font: 600 0.8rem var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: #c99a2e !important; }
+.ak-hindi:empty { display: none; }
+#share[hidden] { display: none; }
