@@ -292,7 +292,7 @@ function shotDraw(p) {
 }
 // a zone: an area that hurts what stands in it (fire trails, columns, waves, rings, clouds)
 function zone(f, o) {
-  const z = add(Object.assign({ team: f.team, owner: f, x: f.x, y: f.y, z: 0, life: 60, kind: "zone", every: 0 }, o));
+  const z = add(Object.assign({ team: f.team, owner: f, x: f.x, y: f.y, z: 0, life: 60, kind: "zone", every: 0, mvCode: f.code }, o));
   z.update = o.update || ((z) => { if (z.vx) z.x += z.vx; if (z.vy) z.y += z.vy; if (z.t >= (z.delay || 0) && (!z.until || z.t < z.until)) areaHit(z, z.test || ((t) => near(z, t, z.rx || 16, z.ry || 12, -999, z.top || (z.ground ? 12 : 999))), z); });
   return z;
 }

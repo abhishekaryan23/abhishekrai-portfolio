@@ -224,3 +224,12 @@ Not built, and why:
 - **15, the mitti akhada stage:** needs a new painted panorama (OpenArt), which needs your OK.
 - **13, the rest of online** (rematch with the same fighters, best of 3/5) and TURN: online needs a
   two-device test, and TURN needs a key from your Cloudflare dashboard.
+
+Review of round three (Opus; the Fable review still needs usage credits, so that gate is open):
+- Fixed: an Online "No contest" card could show the last offline "Jeet!" and Share; the Training
+  player never got the HELL/AWAKENED tag; Daily could count yesterday's fight for today and
+  "Play it again" now loads today's fight; Arcade fighting time now counts won fights only, however
+  you retry; J/Enter now start the Daily fight; trial 3 needs a special right before Hell; zone and
+  strike hits carry their move for the trials; Dangal share text with no bouts won; records use
+  player 1's combos only; the balance script restores sound and clears pause.
+- Left as is (cosmetic): the select grid in Daily highlights your saved fighter, not today's.

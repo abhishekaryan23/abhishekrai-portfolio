@@ -150,6 +150,7 @@ function checkEnd(w, at) {
 function netVoid(local) {
   if (!NET.started && state === "over") return;
   NET.started = false; NETON = false; state = "over";
+  $("end-hindi").textContent = ""; $("share").hidden = true;
   $("end-title").textContent = "No contest";
   $("end-result").textContent = "";
   $("end-note").textContent = local ? "The two games disagreed about this fight, so it does not count. (Online is in beta.)" : "Your opponent's game reported a problem with this fight, so it does not count. (Online is in beta.)";

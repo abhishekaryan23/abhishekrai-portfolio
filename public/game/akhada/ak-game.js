@@ -181,7 +181,7 @@ const INPUT_GLYPH = { left: "←", right: "→", up: "↑", down: "↓", A: "A",
 const TRIALS = [
   { label: (d) => "D → A: " + d.moves.DFA.name, ok: (c) => c === "DFA" },
   { label: () => "Attack twice, then D ↓ A", ok: (c, run) => c === "DDA" && run.basics >= 2 },
-  { label: () => "Super combo: a special, then Hell", ok: (c, run, f) => (c === "H1" || c === "H2") && f.hellCancel }
+  { label: () => "Super combo: a special, then Hell", ok: (c, run, f) => (c === "H1" || c === "H2") && f.hellCancel && run.prev && run.prev[0] === "D" }
 ];
 let trialsDone = store.get("trials", {}); if (!trialsDone || typeof trialsDone !== "object") trialsDone = {};
 // called for each hit you land in Training; run is what the current combo has had so far
@@ -195,6 +195,7 @@ function trialHit(f, code) {
     sayAt(f.x, 70, done.every(Boolean) ? "All three trials cleared" : "Trial cleared", "#ffd36a", true);
   });
   if (code[0] === "A") run.basics++;
+  if (code[0] !== "H") run.prev = code;
 }
 // quick moves and the vanish dash
 const PAIR = 3, PAIR_TOUCH = 6, QUICK_MP = 30, VANISH_MP = 30;
@@ -609,6 +610,7 @@ function dangalFoe(m) {
 }
 function startMatch(cfg) {
   match = cfg; wins = [0, 0]; round = 0;
+  if (cfg.mode === "arcade") cfg.runT0 = cfg.runT || 0;   // a lost fight's time is dropped, so retrying and continuing count the same
   if (cfg.mode === "arcade") store.set("ladder", { p1: cfg.p1, p2: cfg.p2, players: cfg.players, ladder: cfg.ladder, stages: cfg.stages, step: cfg.step, runT: cfg.runT || 0, runCombo: cfg.runCombo || 0 });
   const list = teamsFor(cfg); match.list = list;
   stage = STAGES[cfg.mode === "arcade" ? cfg.stages[cfg.step] : cfg.stage];
@@ -656,7 +658,7 @@ function endRound(winner) {
   if (winner >= 0) wins[winner]++;
   roundWinner = winner;
   perfect = winner >= 0 && match.mode !== "training" && fighters.filter((f) => f.team === winner).every((f) => f.hp >= f.hp0);
-  if (match.mode === "arcade") { match.runT = (match.runT || 0) + fightTicks; match.runCombo = Math.max(match.runCombo || 0, ...fighters.filter((f) => f.ctrl[0] === "p").map((f) => f.maxCombo)); }
+  if (match.mode === "arcade") { match.runT = (match.runT || 0) + fightTicks; match.runCombo = Math.max(match.runCombo || 0, ...fighters.filter((f) => f.ctrl === "p0").map((f) => f.maxCombo)); }
   if (perfect) S.crowd();
 }
 let roundWinner = -1;
@@ -712,9 +714,10 @@ function matchOver(w) {
       note = parts.concat("Fighting time " + clock(secs) + (quick && r.time ? ", a new record" : "") + ".").filter(Boolean).join(" ");
       buildGrids(); if (first) Arcade.toast("Ghatotkacha and Barbarik have joined the akhada");
       next = "Play again";
-    } else { note = "Fight " + (m.step + 1) + " of " + m.ladder.length + ". The ladder waits."; next = "Try again"; }
+    } else { m.runT = m.runT0 || 0; note = "Fight " + (m.step + 1) + " of " + m.ladder.length + ". The ladder waits."; next = "Try again"; }
   } else if (m.mode === "daily") {
-    if (humanWon) { const st = dailyWin(); note = "Daily challenge won. Streak: " + st.streak + " day" + (st.streak > 1 ? "s" : "") + "."; }
+    if (humanWon && m.day !== dayKey()) note = "Won, but that was yesterday's challenge, so the streak waits for today's.";
+    else if (humanWon) { const st = dailyWin(m.day); note = "Daily challenge won. Streak: " + st.streak + " day" + (st.streak > 1 ? "s" : "") + "."; }
     else note = "Today's challenge stays until midnight.";
     next = humanWon ? "Play it again" : "Try again";
   } else next = "Rematch";
@@ -734,6 +737,7 @@ let shareMsg = "";
 function shareText(m, w, won) {
   const me = fighters.find((f) => f.ctrl === "p0"), foe = fighters.find((f) => f.team === 1), score = wins[0] + "–" + wins[1];
   const who = me ? me.d.name : "My fighter", them = foe ? foe.d.name : "the CPU";
+  if (m.mode === "dangal" && !m.streak) return "Akhada Dangal: " + who + " went in against " + them + ". Can you win a bout?";
   if (m.mode === "dangal") return "Akhada Dangal: " + who + " won " + m.streak + " bout" + (m.streak === 1 ? "" : "s") + " in a row. Can you beat that?";
   if (m.mode === "daily") return "Akhada daily challenge, " + new Date(m.day + "T12:00").toLocaleDateString("en-GB", { day: "numeric", month: "long" }) + ": " + who + (won ? " beat " : " lost to ") + them + " " + score + " (" + twistOf(m.twist).name + ").";
   if (m.mode === "arcade" && won && m.step + 1 >= m.ladder.length) return "I cleared the Akhada Arcade with " + who + " in " + clock(Math.round((m.runT || 0) / 60)) + " of fighting.";
@@ -758,6 +762,7 @@ $("continue").addEventListener("click", () => {
     if ($("continue").dataset.win === "1") { if (m.step + 1 < m.ladder.length) m.step++; else { Object.assign(m, newLadder(m)); } }
   }
   if (m.mode === "dangal") { Object.assign(m, { bout: 1, streak: 0, carry: null }); dangalFoe(m); }
+  if (m.mode === "daily") Object.assign(m, dailyCfg());   // after midnight "Play it again" brings the new day's fight
   $("card-end").hidden = true; startMatch(m);
 });
 $("again").addEventListener("click", () => { delete $("continue").dataset.resume; delete $("continue").dataset.online; $("continue").disabled = false; $("again").textContent = "Back to select"; NETON = false; if (typeof NET !== "undefined") NET.started = false; paused = false; $("card-end").hidden = true; $("card-menu").hidden = false; state = "menu"; buildGrids(); demo(); if (typeof netUi === "function") netUi(); const b = document.querySelector(".pad .pause-btn"); if (b) b.textContent = "Pause"; });
@@ -1176,7 +1181,7 @@ function drawHud() {
       const mp = f.mp / 500, ready = f.mp >= f.d.moves.H1.mp;
       g.fillStyle = f.mpFlash > 0 && tick % 6 < 3 ? "#ffffff" : ready ? "#ffd36a" : "#4aa3ff"; g.fillRect(left ? bx : bx + w * (1 - mp), y0 + 15, w * mp, 2);
       g.fillStyle = "rgba(255,255,255,0.7)"; for (const m of [0.2, 0.4, 0.6, 0.8]) g.fillRect(left ? bx + w * m : bx + w * (1 - m), y0 + 14, 1, 4);
-      if (ready && !(f.train && (match.infinite || f.dummy))) text((f.mp >= f.d.moves.H2.mp && canAwaken(f) ? "AWAKENED " : "HELL ") + Math.floor(f.mp), left ? bx + w + 4 : bx - 4, y0 + 16, 5.5, tick % 30 < 20 ? "#ffd36a" : "#fff6dc", left ? "left" : "right", "IBM Plex Sans", true);
+      if (ready && !(f.train && (f.ctrl === "dummy" || (f.ctrl[0] === "p" && match.infinite)))) text((f.mp >= f.d.moves.H2.mp && canAwaken(f) ? "AWAKENED " : "HELL ") + Math.floor(f.mp), left ? bx + w + 4 : bx - 4, y0 + 16, 5.5, tick % 30 < 20 ? "#ffd36a" : "#fff6dc", left ? "left" : "right", "IBM Plex Sans", true);
       // active buffs: a coloured chip with a draining bar, so it is clear what is on and for how long
       let cx = left ? bx : bx + w;
       for (const k in BUFF_INFO) {
@@ -1371,7 +1376,7 @@ addEventListener("keydown", (e) => {
   if (ok1) {
     e.preventDefault();
     if (online()) { pickTile(SEL.cur[0]); if (!$("start1").disabled && e.code === "Enter") $("start1").click(); return; }
-    const done = needsP2() ? (twoKeys() ? SEL.locked[0] && SEL.locked[1] : SEL.side === 2 && SEL.locked[1] && selTiles()[SEL.cur[1]] === cfg.p2) : SEL.locked[0] && selTiles()[SEL.cur[0]] === cfg.p1;
+    const done = cfg.mode === "daily" || (needsP2() ? (twoKeys() ? SEL.locked[0] && SEL.locked[1] : SEL.side === 2 && SEL.locked[1] && selTiles()[SEL.cur[1]] === cfg.p2) : SEL.locked[0] && selTiles()[SEL.cur[0]] === cfg.p1);
     if (done) { $("start1").click(); return; }
     if (twoKeys()) { const sv = SEL.side; SEL.side = 1; pickTile(SEL.cur[0]); SEL.side = sv; } else pickTile(SEL.cur[SEL.side - 1]);
     return;
@@ -1414,9 +1419,9 @@ function dailyNote(D) {
 }
 // the streak counts while the last win was today or yesterday
 function dailyStreak(st) { const y = new Date(); y.setDate(y.getDate() - 1); return st.last === dayKey() || st.last === dayKey(y) ? st.streak || 0 : 0; }
-function dailyWin() {
+function dailyWin(day) {
   const st = store.get("daily", {}), today = dayKey();
-  if (st.last !== today) { st.streak = dailyStreak(st) + 1; st.last = today; st.best = Math.max(st.best || 0, st.streak); store.set("daily", st); }
+  if (day === today && st.last !== today) { st.streak = dailyStreak(st) + 1; st.last = today; st.best = Math.max(st.best || 0, st.streak); store.set("daily", st); }
   return st;
 }
 // Arcade: eight fights (regular fighters, then Ashwatthama, Jatayu and Ghatotkacha), then Barbarik

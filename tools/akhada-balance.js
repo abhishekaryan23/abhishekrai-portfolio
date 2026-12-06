@@ -16,10 +16,10 @@
    should win clearly (about 60% or more). */
 (async () => {
   const REPS = 6, LEVEL = 2, ids = ORDER.slice();
-  SND.mute = true;
+  const wasMuted = SND.mute; SND.mute = true;
   const play = (a, b, la, lb) => {
     match = { mode: "versus", players: 1, lvl: la, p1: a, p2: b, stage: 0, fair: true };
-    wins = [0, 0]; round = 0; stage = STAGES[0];
+    wins = [0, 0]; round = 0; stage = STAGES[0]; paused = false;
     match.list = [{ id: a, team: 0, ctrl: "cpu", lvl: la }, { id: b, team: 1, ctrl: "cpu", lvl: lb }];
     startRound();
     for (let i = 0; i < 60 * 600 && state !== "over"; i++) update();
@@ -39,6 +39,7 @@
   let bw = 0, hw = 0;
   for (const id of ids) for (let r = 0; r < 8; r++) { const left = r % 2 === 0, res = play(id, id, left ? 2 : 1, left ? 1 : 2); if (res === (left ? 0 : 1)) bw++; else if (res >= 0) hw++; }
   console.log("BERSERK_VS_HARD: Berserk won " + Math.round(100 * bw / (ids.length * 8)) + "%, Hard " + Math.round(100 * hw / (ids.length * 8)) + "%");
+  SND.mute = wasMuted;
   if (errors.length) console.warn("Errors:", errors);
   $("card-end").hidden = true; $("overlay").hidden = false; $("card-menu").hidden = false; state = "menu"; demo();
 })();
