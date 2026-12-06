@@ -151,10 +151,15 @@ const S = {
   zap: () => play("zap", 110, () => { Arcade.tone(1100, 0.07, "square", 0.018, -800); Arcade.noise(0.05, 0.04); }),
   boom: () => play("boom", 160, () => { Arcade.noise(0.28, 0.12); Arcade.tone(60, 0.3, "triangle", 0.05, -30); }),
   power: () => play("power", 140, () => Arcade.tone(220, 0.26, "triangle", 0.035, 440)),
-  hell: () => play("hell", 400, () => { Arcade.tone(110, 0.5, "triangle", 0.045, 330); Arcade.tone(165, 0.5, "triangle", 0.035, 440); }),
+  // a Hell move sounds the shankh, the conch blown before a battle
+  hell: () => play("hell", 400, () => { Arcade.tone(233, 0.7, "triangle", 0.05, 10); Arcade.tone(466, 0.6, "triangle", 0.02, 18); Arcade.tone(116, 0.7, "triangle", 0.035, 4); }),
   beat: () => play("beat", 90, () => Arcade.tone(880, 0.06, "triangle", 0.035, 220)),
   ko: () => play("ko", 400, () => { Arcade.tone(200, 0.45, "triangle", 0.05, -150); Arcade.noise(0.35, 0.1); }),
-  no: () => play("no", 200, () => Arcade.tone(140, 0.07, "triangle", 0.03, -40))
+  no: () => play("no", 200, () => Arcade.tone(140, 0.07, "triangle", 0.03, -40)),
+  bell: () => play("bell", 600, () => { Arcade.tone(660, 0.9, "sine", 0.045, -6); Arcade.tone(1650, 0.5, "sine", 0.014, 0); }),   // the temple bell starts a round
+  dhol: () => play("dhol", 150, () => { Arcade.tone(72, 0.2, "sine", 0.08, -34); Arcade.noise(0.05, 0.05); }),   // a body hitting the mitti
+  crowd: () => play("crowd", 900, () => { Arcade.noise(0.7, 0.045); Arcade.tone(330, 0.35, "triangle", 0.012, 120); }),
+  counter: () => play("counter", 120, () => { Arcade.tone(1320, 0.08, "square", 0.018, -500); Arcade.tone(660, 0.12, "triangle", 0.03, -200); })
 };
 
 /* ---------- fighters ---------- */
@@ -251,7 +256,7 @@ function shoot(f, o) {
   const dir = o.dir || f.face, p = add(Object.assign({
     team: f.team, owner: f, x: f.x + dir * (o.dx == null ? 18 : o.dx), y: f.y + (o.dy || 0), z: f.z + (o.z == null ? 26 : o.z),
     vx: dir * (o.spd || 4), vy: o.vy || 0, vz: o.vz || 0, grav: o.grav || 0, life: o.life || 140, dir,
-    w: o.w || 10, h: o.h || 10, pierce: o.pierce || 1, power: o.power || 1, sc: o.sc || 1, kind: "shot"
+    w: o.w || 10, h: o.h || 10, pierce: o.pierce || 1, power: o.power || 1, sc: o.sc || 1, kind: "shot", mvCode: f.code
   }, o));
   // note: o.z, when given, is the height above the floor, not above the shooter
   p.update = shotUpdate; p.draw = o.draw || shotDraw; f.kick = tick;
@@ -287,7 +292,7 @@ function shotDraw(p) {
 }
 // a zone: an area that hurts what stands in it (fire trails, columns, waves, rings, clouds)
 function zone(f, o) {
-  const z = add(Object.assign({ team: f.team, owner: f, x: f.x, y: f.y, z: 0, life: 60, kind: "zone", every: 0 }, o));
+  const z = add(Object.assign({ team: f.team, owner: f, x: f.x, y: f.y, z: 0, life: 60, kind: "zone", every: 0, mvCode: f.code }, o));
   z.update = o.update || ((z) => { if (z.vx) z.x += z.vx; if (z.vy) z.y += z.vy; if (z.t >= (z.delay || 0) && (!z.until || z.t < z.until)) areaHit(z, z.test || ((t) => near(z, t, z.rx || 16, z.ry || 12, -999, z.top || (z.ground ? 12 : 999))), z); });
   return z;
 }
@@ -328,6 +333,7 @@ function melee(f, h) {
 function hurt(t, dmg, o) {
   const src = o.src;
   if (!alive(t) || t.inv > 0 || t.st === "down" || t.st === "getup" || t.fx.sky || t.hide) return false;
+  if (state === "ko") return false;   // the round has been called: shots and zones still in the air cannot change it
   if (t.st === "move" && t.mv && t.mv.counter && t.t < t.mv.len - 6 && src && src !== t) { t.mv.counter(t, src); return false; }
   const dir = Math.sign(t.x - (o.fromX != null ? o.fromX : src ? src.x : t.x)) || -t.face;
   // combos lose punch the longer they run, so nothing loops forever
@@ -340,6 +346,12 @@ function hurt(t, dmg, o) {
     if (src.buff.vow && !o.hell) k *= 1.2;   // Dasharatha's Vow: heavier blows   // Jatayu after Martyr's Eclipse: clipped wings, deadlier talons
   }
   if (t.dmgTake) k *= t.dmgTake; if (t.buff.iron) k *= 0.75; if (t.buff.grow) k *= 0.8;
+  // Counter: hit someone while their move is still winding up (+20%). Punish: while it is still
+  // recovering after the hit (+10%). Hell moves and armoured moves never count
+  // (only the opening hit of a combo, and never against a plain jab)
+  const tm = t.st === "move" && t.mv && !t.mv.hell && !t.mv.armor && !t.buff.iron && !t.buff.vow && src && src !== t && chain === 0 && t.code !== "A0" ? t.mv : null;
+  const counter = tm && t.t < (tm.hit ? tm.hit.from : Math.min(10, tm.len / 2)), punish = tm && !counter && tm.hit && t.t > tm.hit.to;
+  if (counter) k *= 1.2; else if (punish) k *= 1.1;
   dmg = Math.max(1, Math.round(dmg * k));
   // which Hell move this is, so its damage can be counted per target (see the caps below)
   const live = src && src.st === "move" && src.mv && src.mv.hell ? src.uid + ":" + src.hellId : null;
@@ -403,11 +415,17 @@ function hurt(t, dmg, o) {
   if (src) {
     src.mp = Math.min(500, src.mp + (o.hell ? 0 : dmg * 0.45)); src.combo++; src.comboT = 70; src.maxCombo = Math.max(src.maxCombo, src.combo);
     if (src.st === "move" && src.mv && !src.mv.hell) src.cancel = 22;   // a special that lands can cancel into a Hell move
+    if (src.train && src.ctrl === "p0") trialHit(src, o.mvCode || (src.st === "move" ? src.code : null));   // Training combo trials
     if (src.buff.charge && !o.hell) { o = Object.assign({}, o, { eff: "stun", dur: 26 }); if (--src.buff.chargeN <= 0) src.buff.charge = 0; }
     if (src.buff.sun && !o.eff && !(o.hell && awaken)) o = Object.assign({}, o, { eff: "burn", dur: 90 });
   }
-  hitstopAt(o.hell ? 3 : dmg > 40 ? 5 : 3);
+  // hit stop scaled to the blow: light 4 frames, medium 5, knockdowns and heavy hits 7, a counter 4 more
+  hitstopAt((o.hell ? 3 : o.knock || dmg > 40 ? 7 : dmg >= 20 ? 5 : 4) + (counter ? 4 : 0));
   (dmg > 35 ? S.heavy : S.hit)();
+  if (counter) { pop(t, "Counter", "#ffd36a", true); S.counter(); burst(t.x, t.y, t.z + 34, "#ffd36a", 8); }
+  else if (punish) pop(t, "Punish", "#ffb36a");
+  // the first clean hit of a round earns 50 chakra
+  if (src && src !== t && !firstHit && state === "fight" && match && match.mode !== "training") { firstHit = true; src.mp = Math.min(500, src.mp + 50); pop(src, "First attack", "#9fd0ff"); }
   sparks(t.x - dir * 4, t.y, t.z + (o.hz || 30), o.spark || "#fff2c0", dmg > 35 ? 9 : 5);
   if (dmg >= 14) parts.push({ x: t.x - dir * 4, y: t.y, z: t.z + (o.hz || 30), vx: 0, vz: 0, life: 10, max: 10, col: o.spark || "#fff2c0", ring: dmg > 35 ? 14 : 9 });
   parts.push({ x: t.x - dir * 6, y: t.y, z: t.z + (o.hz || 30), vx: 0, vz: 0, life: 14, max: 14, anim: "impact", sc: clamp(dmg / 70, 0.3, 0.75), rot: rand(-0.4, 0.4) });

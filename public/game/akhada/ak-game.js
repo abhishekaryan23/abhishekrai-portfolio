@@ -9,22 +9,33 @@ const STAGES = [
   { id: "himalaya", name: "Himalayan Monastery", y0: 148, amb: "snow" }
 ];
 for (const s of STAGES) load("st_" + s.id, ART + "stages/" + s.id + ".webp?v=" + ART_V);
-const LEVELS = ["Normal", "Hard", "Very hard"];
+const LEVELS = ["Normal", "Hard", "Berserk"];
 const AIP = [
   { react: 22, block: 0.28, spec: 0.010, aggr: 0.55, beat: 0.25, dodge: 0.25, pause: 0.03, hell: 0.004, charge: 0.006, escape: 0.004 },
   { react: 11, block: 0.62, spec: 0.022, aggr: 0.8, beat: 0.6, dodge: 0.55, pause: 0.01, hell: 0.010, charge: 0.02, escape: 0.03 },
-  { react: 4, block: 0.9, spec: 0.04, aggr: 0.97, beat: 0.95, dodge: 0.88, pause: 0, hell: 0.022, charge: 0.035, escape: 0.08 }
+  // Berserk (the top level) blocks less than you might expect: at 0.9 it turtled, its guard broke, and
+  // Hard beat it 58% of the time. At 0.65 it beats Hard about 61-69% of the time (same-fighter matches, Fair fight)
+  { react: 4, block: 0.65, spec: 0.04, aggr: 0.97, beat: 0.95, dodge: 0.88, pause: 0, hell: 0.022, charge: 0.035, escape: 0.08 }
 ];
 const H2_HP = 0.3;
-// fair-fight damage taken, tuned from CPU-vs-CPU round-robins: Bhola is wide as well as tall, Jatayu needs no help
-const FAIR_TAKE = { ox: 0.86, jatayu: 0.84 };   // Jatayu, the flagship: a heavy, grounded bruiser
+// fair-fight damage taken, tuned from CPU-vs-CPU round-robins (Berserk, every pair both ways, 6 times):
+// every fighter wins about 40-60% (with the throw, counters, First attack and the CPU personalities;
+// one fighter can move up to 10 points between runs). Re-run tools/akhada-balance.js after changing a move
+const FAIR_TAKE = { rai: 0.97, kai: 0.92, rook: 0.98, crane: 0.96, ox: 0.81, rollback: 0.89, surya: 0.98, hima: 1.03, jogi: 1.03,
+  meera: 0.92, ashwatthama: 0.94, jatayu: 0.89, ghatotkacha: 0.82, barbarik: 0.94 };
 // the Awakened Hell move is a last stand for everyone: below 30% HP in every mode (Training lets you try it any time)
 const canAwaken = (f) => f.train || f.hp <= f.maxHp * H2_HP;
+// saved in this browser: fighters who have cleared the Arcade (a star on the grid), the Arcade
+// ladder in progress (so it can be continued), the best Dangal streak, records, Training trials and the daily challenge
+const store = {
+  get(k, def) { try { const v = JSON.parse(localStorage.getItem("akhada:" + k)); return v == null ? def : v; } catch (e) { return def; } },
+  set(k, v) { try { if (v == null) localStorage.removeItem("akhada:" + k); else localStorage.setItem("akhada:" + k, JSON.stringify(v)); } catch (e) { /* private mode */ } }
+};
 
 /* ---------- input ---------- */
 const BIND = [
-  { up: ["KeyW"], down: ["KeyS"], left: ["KeyA"], right: ["KeyD"], A: ["KeyJ"], J: ["KeyK"], D: ["KeyL"], run: ["StickDash"], charge: ["VCharge"], hell: ["VHell", "KeyI"] },
-  { up: ["ArrowUp"], down: ["ArrowDown"], left: ["ArrowLeft"], right: ["ArrowRight"], A: ["Digit1", "Numpad1", "Comma"], J: ["Digit2", "Numpad2", "Period"], D: ["Digit3", "Numpad3", "Slash"], run: [], charge: [], hell: ["Quote", "Digit4", "Numpad4"] }
+  { up: ["KeyW"], down: ["KeyS"], left: ["KeyA"], right: ["KeyD"], A: ["KeyJ"], J: ["KeyK"], D: ["KeyL"], run: ["StickDash"], charge: ["VCharge"], hell: ["VHell", "KeyI"], special: ["VSpecial"] },
+  { up: ["ArrowUp"], down: ["ArrowDown"], left: ["ArrowLeft"], right: ["ArrowRight"], A: ["Digit1", "Numpad1", "Comma"], J: ["Digit2", "Numpad2", "Period"], D: ["Digit3", "Numpad3", "Slash"], run: [], charge: ["VCharge2"], hell: ["Quote", "Digit4", "Numpad4"], special: ["VSpecial2"] }
 ];
 const keysDown = new Set();
 function keyOf(code) { for (let i = 0; i < 2; i++) for (const [a, list] of Object.entries(BIND[i])) if (list.includes(code)) return [i, a]; return null; }
@@ -37,6 +48,7 @@ function onDown(code) {
   }
   const k = keyOf(code); if (!k) return;
   keysDown.add(code);
+  if (state === "intro" && introT < introLen - 110 && !NETON && ["A", "J", "D", "hell", "special", "charge"].includes(k[1])) { introT = introLen - 110; return; }   // skip the challenger's line
   if (NETON) { netPress(k[1]); return; }   // online: the press travels with this tick's input
   const f = human(k[0]); if (f && !paused && !cine && countdown <= 0) f.evq.push(k[1]);
 }
@@ -51,13 +63,27 @@ const autoPause = () => { keysDown.clear(); if (["fight", "intro", "ko"].include
 addEventListener("blur", autoPause); addEventListener("pagehide", autoPause);
 document.addEventListener("visibilitychange", () => { if (document.hidden) autoPause(); });
 Arcade.bindPad(onDown, onUp);
+// gamepads (standard layout): X attack, A jump, B defend, Y Hell, RB Special, the triggers charge,
+// Start pauses. On the menus and the end card a pad works like the keyboard
+const PAD_MAPS = [
+  { up: "KeyW", down: "KeyS", left: "KeyA", right: "KeyD", buttons: { 2: "KeyJ", 0: "KeyK", 1: "KeyL", 3: "KeyI", 5: "VSpecial", 6: "VCharge", 7: "VCharge", 9: "KeyP" } },
+  { up: "ArrowUp", down: "ArrowDown", left: "ArrowLeft", right: "ArrowRight", buttons: { 2: "Digit1", 0: "Digit2", 1: "Digit3", 3: "Digit4", 5: "VSpecial2", 6: "VCharge2", 7: "VCharge2", 9: "KeyP" } }
+];
+function padDown(code) {
+  const ok = code === "KeyJ" || code === "Digit1";
+  if (!$("card-story").hidden) { if (ok || code === "KeyP") $("story-go").click(); else if (code === "KeyL") $("story-back").click(); return; }
+  if (state === "over" && !$("card-end").hidden) { if (ok && !$("continue").disabled) $("continue").click(); else if (code === "KeyL" || code === "Digit3") $("again").click(); return; }
+  if (state === "menu") { if (code === "KeyP") $("start1").click(); else dispatchEvent(new KeyboardEvent("keydown", { code, bubbles: true })); return; }
+  onDown(code);
+}
+Arcade.bindGamepads(padDown, onUp, PAD_MAPS);
 let paused = false, countdown = 0;
 function togglePause() {
   paused = !paused; keysDown.clear();
   const btn = document.querySelector(".pad .pause-btn"); if (btn) btn.textContent = paused ? "Resume" : "Pause";
   if (match && match.mode === "training") {
     if (paused) {
-      $("end-title").textContent = "Training";
+      $("end-title").textContent = "Training"; $("end-hindi").textContent = "Abhyaas"; $("share").hidden = true;
       $("end-result").textContent = train.best ? "Best combo on the dummy: " + train.best + " damage." : "Try a combo on the dummy.";
       $("end-note").textContent = "Specials: Defend, a direction, then Attack or Jump. Hell moves: press Hell (I), or Defend, Forward (or Up), Jump, Attack. Quick moves: Jump + Attack, or Attack + Defend, together. Defend while running vanishes. Hold J, K and L together to charge chakra.";
       $("continue").textContent = "Resume"; $("continue").dataset.resume = "1";
@@ -74,13 +100,14 @@ const SEQ_GAP = 30;   // ticks allowed between the presses of a sequence
 function seqTail(f) {
   const s = f.seq, n = s.length; if (!n) return null;
   const last = s[n - 1];
-  // on a touch screen, Defend then a direction already held on the stick counts too
-  if (last.k === "D" && f.touchInput && tick - last.t <= SEQ_GAP) {
+  // on a touch screen, Defend then a direction already held on the stick counts too; so does the
+  // Special button (touch or pad), which means forward when nothing is held
+  if (last.k === "D" && (f.touchInput || last.sp) && tick - last.t <= SEQ_GAP) {
     const h = f.hold, dir = Math.sign(h.mx);
     if (h.my < 0) return { k: "U", dir: 0, t: tick };
     if (h.my > 0) return { k: "N", dir: 0, t: tick };
     if (dir) return { k: "H", dir, t: tick };
-    return null;
+    return last.sp ? { k: "H", dir: f.face, t: tick } : null;
   }
   if (n < 2) return null;
   const a = s[n - 2], b = last;
@@ -88,6 +115,7 @@ function seqTail(f) {
   return b;
 }
 function handle(f, ev) {
+  if (f.train && f.ctrl === "p0") { const log = f.inLog || (f.inLog = []); log.push({ s: INPUT_GLYPH[ev] || ev, t: tick }); if (log.length > 10) log.shift(); }   // Training: what you pressed
   if (f.st === "move" && f.mv && f.mv.hell) { if (ev === "A") beatPress(f); return; }
   const lp = f.lastP || (f.lastP = { A: -99, J: -99, D: -99 }), win = f.touchInput ? PAIR_TOUCH : PAIR;
   const rev = f.fx.reverse ? -1 : 1;
@@ -99,6 +127,7 @@ function handle(f, ev) {
   if (ev === "up") return pushSeq(f, rev > 0 ? "U" : "N");
   if (ev === "down") return pushSeq(f, rev > 0 ? "N" : "U");
   if (ev === "run") { if (canAct(f) && grounded(f) && f.hold.mx) startRun(f, Math.sign(f.hold.mx)); return; }
+  if (ev === "special") { pushSeq(f, "D"); f.seq[f.seq.length - 1].sp = true; return; }   // a Defend tap that never blocks
   if (ev === "D") {
     pushSeq(f, "D"); lp.D = tick;
     if (f.st === "run" && grounded(f)) { vanish(f); return; }   // Defend while running: vanish and reappear further on
@@ -118,7 +147,17 @@ function handle(f, ev) {
   }
   if (ev === "A" || ev === "J") {
     if (f.ctrl[0] === "p" && f.hold.chord) { f.pend = null; f.seq = []; return; }
-    if (f.pend && ev === "A") { const p = f.pend; f.pend = null; f.seq = []; doMove(f, p.code === "DFJ" ? "H1" : "H2", p.dir); return; }
+    if (f.pend && ev === "A") {
+      const p = f.pend; f.pend = null; f.seq = [];
+      const hell = p.code === "DFJ" ? "H1" : "H2", m = f.d.moves[hell];
+      // not enough chakra (or not low enough on health) for the Hell move: do the D→J special, or
+      // a jump kick for D↑J, instead of swallowing the input
+      if (m && f.mp >= m.mp && (hell === "H1" || canAwaken(f))) { doMove(f, hell, p.dir); return; }
+      if (f.ctrl[0] === "p" && m) pop(f, hell === "H2" && !canAwaken(f) ? "Awakened: below 30% HP" : "Hell move: " + m.mp + " chakra", "#9fd0ff");   // still teach the rule
+      if (p.code === "DFJ") doMove(f, "DFJ", p.dir);
+      else { jump(f); if (f.st === "air") attack(f); }
+      return;
+    }
     const b = seqTail(f);
     if (b) {
       f.seq = [];
@@ -136,6 +175,28 @@ function handle(f, ev) {
   }
 }
 const ESCAPE = 100;
+const INPUT_GLYPH = { left: "←", right: "→", up: "↑", down: "↓", A: "A", J: "J", D: "D", hell: "Hell", special: "Sp", run: "Run" };
+/* Training combo trials: three per fighter, the same three steps for everyone in that fighter's own
+   moves. Done trials are kept in this browser */
+const TRIALS = [
+  { label: (d) => "D → A: " + d.moves.DFA.name, ok: (c) => c === "DFA" },
+  { label: () => "Attack twice, then D ↓ A", ok: (c, run) => c === "DDA" && run.basics >= 2 },
+  { label: () => "Super combo: a special, then Hell", ok: (c, run, f) => (c === "H1" || c === "H2") && f.hellCancel && run.prev && run.prev[0] === "D" }
+];
+let trialsDone = store.get("trials", {}); if (!trialsDone || typeof trialsDone !== "object") trialsDone = {};
+// called for each hit you land in Training; run is what the current combo has had so far
+function trialHit(f, code) {
+  if (f.combo <= 1 || !f.trialRun) f.trialRun = { basics: 0 };
+  const run = f.trialRun; if (!code) return;
+  const done = trialsDone[f.id] || (trialsDone[f.id] = [0, 0, 0]);
+  TRIALS.forEach((tr, i) => {
+    if (done[i] || !tr.ok(code, run, f)) return;
+    done[i] = 1; store.set("trials", trialsDone); S.beat();
+    sayAt(f.x, 70, done.every(Boolean) ? "All three trials cleared" : "Trial cleared", "#ffd36a", true);
+  });
+  if (code[0] === "A") run.basics++;
+  if (code[0] !== "H") run.prev = code;
+}
 // quick moves and the vanish dash
 const PAIR = 3, PAIR_TOUCH = 6, QUICK_MP = 30, VANISH_MP = 30;
 function quickMove(f, code) {
@@ -146,9 +207,30 @@ function quickMove(f, code) {
   if (!canAct(f) && !early) return false;
   if (f.mp < QUICK_MP) { if (f.ctrl[0] === "p") { pop(f, "Not enough chakra", "#9fd0ff"); f.mpFlash = 20; } S.no(); return false; }
   if (f.st === "air") { f.z = 0; f.vz = 0; f.vx = 0; }
+  const v = code === "QD" && throwTarget(f);
+  if (v) { f.mp -= QUICK_MP; faceTo(f, v); startMove(f, THROW, "QT"); if (lock(f, v, THROW.len * 3)) { pop(f, THROW.name, "#ffcf8a", true); S.heavy(); return true; } setSt(f, "idle"); f.mp += QUICK_MP; }
   f.mp -= QUICK_MP; startMove(f, m, code); pop(f, m.name, f.d.col);
   return true;
 }
+// Dhobi Pachad, the kushti throw: Attack + Defend together right next to a foe who is blocking,
+// standing, walking or charging lifts them over your head and slams them into the mitti behind you.
+// It cannot be blocked, so it is the answer to someone who only guards
+function throwTarget(f) {
+  const tg = nearest(f);
+  if (!tg || !grounded(f) || !grounded(tg) || tg.inv > 0 || tg.hide || tg.lockBy || tg.fx.sky || !["block", "idle", "walk", "charge"].includes(tg.st)) return null;
+  return Math.abs(tg.x - f.x) < (bodyW(f) + bodyW(tg)) * 0.8 + 14 && Math.abs(tg.y - f.y) < 10 ? tg : null;
+}
+const THROW_AT = 22;
+const THROW = { name: "Dhobi Pachad", len: 40, pose: tl([0, "p1"], [8, "m4"], [THROW_AT, "m6"], [32, "m0"]),
+  tick: (f, t) => {
+    const v = f.lockT0; if (!v || v.lockBy !== f) return;
+    if (t < THROW_AT) { const a = Math.PI * t / THROW_AT; v.x = f.x + f.face * (20 * Math.cos(a) - 2); v.y = f.y + 0.5; v.z = 2 + 44 * Math.sin(a); v.rot = -f.face * a * 0.9; return; }
+    // the slam
+    v.z = 0; v.rot = 0; v.x = clamp(f.x - f.face * 22, 12, AW - 12); unlock(v, f); f.lockT0 = null;
+    shake = Math.max(shake, 7); dust(v.x, v.y, 12); S.dhol();
+    hurt(v, f.id === "ox" ? 55 : 42, { src: f, fromX: f.x, unblock: true, knock: true, launch: true, kx: 1.6, kz: 2.4, hz: 12 });
+  },
+  end: (f) => { const v = f.lockT0; if (v) v.rot = 0; } };
 const VANISH = { name: "Vanish", len: 16, inv: [0, 15], pose: tl([0, "p1"], [11, "m0"]), vel: (f, t) => (t < 11 ? 6.4 : 0.4),
   tick: (f, t) => {
     if (t === 1 || t === 11) { f.hide = t === 1; dust(f.x, f.y, 8, "rgba(235,235,245,0.9)"); burst(f.x, f.y, f.z + 26, "#ffffff", 6); }
@@ -231,12 +313,12 @@ function doMove(f, code, dir) {
   if (f.mp < m.mp) { if (f.ctrl[0] === "p") { pop(f, "Not enough chakra", "#9fd0ff"); f.mpFlash = 20; } S.no(); return false; }
   f.mp = code === "H2" ? 0 : f.mp - m.mp; if (dir) f.face = dir; f.run = 0; f.cancel = 0;
   startMove(f, m, code);
-  if (hell) { f.hellId++; f.hells++; f.inv = Math.max(f.inv, 18); cine = { f, t: 0, len: 54, name: m.name, sub: code === "H2" ? "Awakened" : "Hell move" }; S.hell(); }
+  if (hell) { f.hellCancel = cancelHell; f.hellId++; f.hells++; f.inv = Math.max(f.inv, 18); cine = { f, t: 0, len: 54, name: m.name, sub: code === "H2" ? "Awakened" : "Hell move" }; S.hell(); }
   else pop(f, m.name, f.d.col);
   return true;
 }
 function endMove(f) {
-  if (f.code === "H2") {
+  if (f.code === "H2" && state !== "ko") {
     const key = f.uid + ":" + f.hellId;
     for (const t of fighters) if (t.team !== f.team && t.hellBy && t.hellBy[key] != null && alive(t)) {
       const cap = Math.round(t.maxHp * AWAKEN_SHARE * (t.hellClean && t.hellClean[key] ? 1 : 0.5)), left = cap - t.hellBy[key];   // blocked all the way: half
@@ -249,11 +331,22 @@ function endMove(f) {
   if (wasA && q && f.atkN < 2 && canAct(f)) attackChain(f);
 }
 function attackChain(f) { const n = f.atkN + 1; f.atkN = n; startMove(f, basicFor(f, n), "A" + n); S.swing(); }
+// combo praise, as an akhada crowd would shout it: Shabash (well done), Zabardast (tremendous),
+// Kamaal (amazing), Toofani (a storm)
+const PRAISE = [[13, "Toofani!", "#ff7ab8"], [9, "Kamaal!", "#ffb36a"], [6, "Zabardast!", "#ffd36a"], [4, "Shabash!", "#fff2c0"]];
+function praise(f) {
+  f.praised = f.combo;
+  const [, word, col] = PRAISE.find(([n]) => f.combo >= n);
+  texts.push({ x: f.x, y: f.y - f.z - bodyH(f) - 22, msg: word, col, life: 70, big: true });
+  if (f.combo >= 6) S.crowd();
+}
 
 /* ---------- fighter update ---------- */
 function updateFighter(f) {
   // timers and status effects
-  if (f.inv > 0) f.inv--; if (f.flash > 0) f.flash--; if (f.cancel > 0) f.cancel--; if (f.comboT > 0) f.comboT--; else f.combo = 0;
+  if (f.inv > 0) f.inv--; if (f.flash > 0) f.flash--; if (f.cancel > 0) f.cancel--; if (f.comboT > 0) f.comboT--; else { f.combo = 0; f.praised = 0; }
+  // half a second after the last hit of a combo of 4 or more, the crowd has a word for it
+  if (f.comboT === 40 && f.combo >= 4 && f.combo > (f.praised || 0)) praise(f);
   if (f.mpFlash > 0) f.mpFlash--; if (f.stagT > 0) f.stagT--;
   // Training has no rounds to reset Jatayu's clipped wings, so they grow back after 20 seconds
   if (f.wounded && f.train && ++f.woundT > 1200) { f.wounded = false; f.woundT = 0; pop(f, "Wings restored", "#ffcf4a"); }
@@ -282,13 +375,20 @@ function updateFighter(f) {
   for (const k of ["burn", "poison", "stun", "marma", "reverse", "slow", "blind", "mark", "frozen"]) if (f.fx[k] > 0) f.fx[k]--;
   if (tick % 4 === 0) { f.hist.push({ x: f.x, y: f.y, hp: f.hp }); if (f.hist.length > 30) f.hist.shift(); }
   for (const a of f.after) a.a -= 0.04; f.after = f.after.filter((a) => a.a > 0);
+  if (f.zap && f.zap.t > 0) f.zap.t--;
+  // a few motes rise off a fighter with a buff (drawn with the ring at its feet). Kept here, at 60 a
+  // second, so a 120 Hz screen does not get twice as many; Math.random, as they never touch the fight
+  const mote = tick % 5 === 0 && !f.hide && !(f.st === "move" && f.mv && f.mv.hell) && f.st !== "charge" && Object.keys(BUFF_COL).find((k) => f.buff[k] > 0);
+  if (mote) parts.push({ x: f.x + (Math.random() - 0.5) * bodyW(f) * 2, y: f.y, z: f.z + Math.random() * bodyH(f), vx: 0, vz: 0.6, life: 22, max: 22, col: BUFF_COL[mote], r: 1.6, add: true });
+  // gold sparks rise off anyone (you or the CPU) with a Hell move ready, so you can see it coming
+  else if (tick % 7 === 0 && !f.hide && alive(f) && f.st !== "charge" && f.mp >= f.d.moves.H1.mp && state === "fight" && !f.train) parts.push({ x: f.x + (Math.random() - 0.5) * bodyW(f) * 1.6, y: f.y, z: f.z + Math.random() * bodyH(f) * 0.8, vx: 0, vz: 0.7, life: 20, max: 20, col: "#ffd36a", r: 1.4, add: true });
   if (f.pair && --f.pair.t <= 0) { const q = f.pair; f.pair = null; if (!f.hold.chord && !f.hold.charge) quickMove(f, q.code); }
   if (f.pend && --f.pend.t <= 0) { const p = f.pend; f.pend = null; if (p.code === "DFJ") doMove(f, "DFJ", p.dir); else jump(f); }
 
   // stopped in time (Freeze Frame, Total Rollback): everything waits, then lands at once
   if (f.fx.stopped > 0 || f.lockBy || f.fx.frozen > 0) f.evq = [];
   if (f.fx.stopped > 0) {
-    if (--f.fx.stopped === 0 && f.stoppedDmg) { const d = f.stoppedDmg; f.stoppedDmg = 0; f.hp = Math.max(f.buff.immortal > 0 ? 1 : 0, f.hp - d); pop(f, "-" + d, "#e8c05a", true); S.heavy(); knockdown(f, -f.face * 2, 5); f.stoppedKnock = false; }
+    if (--f.fx.stopped === 0 && f.stoppedDmg && state !== "ko") { const d = f.stoppedDmg; f.stoppedDmg = 0; f.hp = Math.max(f.buff.immortal > 0 ? 1 : 0, f.hp - d); pop(f, "-" + d, "#e8c05a", true); S.heavy(); knockdown(f, -f.face * 2, 5); f.stoppedKnock = false; }
     return;
   }
   if (f.lockBy) {
@@ -325,7 +425,7 @@ function updateFighter(f) {
     case "charge": {
       f.t++;
       if (!f.hold.charge || f.mp >= 500) { if (f.mp >= 500) pop(f, "Chakra full", "#9fd0ff"); setSt(f, "idle"); break; }
-      f.mp = Math.min(500, f.mp + 3.4);
+      f.mp = Math.min(500, f.mp + 3.4 * (match && match.twist === "charge" ? 2 : 1));
       if (f.t % 2 === 0) parts.push({ x: f.x + rand(-bodyW(f) - 6, bodyW(f) + 6), y: f.y, z: rand(0, 10), vx: 0, vz: rand(1.2, 2.4), life: 24, max: 24, col: pick(["#7fc4ff", "#bfe6ff", "#4aa3ff"]), r: rand(1.5, 2.5), add: true });
       if (f.t % 18 === 1) play("charge", 250, () => Arcade.tone(180 + f.mp * 0.6, 0.12, "triangle", 0.02, 60));
       break;
@@ -357,8 +457,8 @@ function updateFighter(f) {
       f.x += f.vx; f.z += f.vz; f.vz -= GRAV; f.vx *= 0.985;
       if (f.z <= 0 && f.vz < 0) {
         f.z = 0;
-        if (f.vz < -3.2 && !f.bounced) { f.bounced = true; f.vz = -f.vz * 0.32; f.vx *= 0.5; dust(f.x, f.y, 5); shake = Math.max(shake, 2); }
-        else { f.bounced = false; f.vx = 0; f.vz = 0; f.juggle = 0; setSt(f, f.hp <= 0 ? "ko" : "down", 34); if (f.hp <= 0) S.ko(); }
+        if (f.vz < -3.2 && !f.bounced) { f.bounced = true; f.vz = -f.vz * 0.32; f.vx *= 0.5; dust(f.x, f.y, 7); shake = Math.max(shake, 3); S.dhol(); }
+        else { if (!f.bounced) { dust(f.x, f.y, 5); S.dhol(); } f.bounced = false; f.vx = 0; f.vz = 0; f.juggle = 0; setSt(f, f.hp <= 0 ? "ko" : "down", 34); if (f.hp <= 0) S.ko(); }
       }
       break;
     }
@@ -385,6 +485,10 @@ function separate() {
 }
 
 /* ---------- the CPU ---------- */
+// personalities: zone keeps its distance and shoots, rush closes in and runs more, grapple walks you
+// down and throws; Raghav and Mr. Rollback mix it up
+const AI_STYLE = { crane: "zone", surya: "zone", ashwatthama: "zone", barbarik: "zone", hima: "zone", jogi: "zone",
+  meera: "rush", rai: "rush", kai: "rush", jatayu: "rush", ox: "grapple", ghatotkacha: "grapple" };
 function aiThink(f) {
   const A = f.ai, P0 = AIP[A.lvl], P = f.fx.blind ? Object.assign({}, P0, { react: P0.react * 3, block: P0.block * 0.5, dodge: P0.dodge * 0.5 }) : P0, tg = nearest(f);
   f.hold.mx = 0; f.hold.my = 0;
@@ -393,7 +497,7 @@ function aiThink(f) {
   if (A.blockT > 0) { A.blockT--; f.hold.D = true; return; }
   f.hold.D = false; f.hold.charge = false;
   if (A.dodgeT > 0) { A.dodgeT--; f.hold.my = A.dodgeDir; if (f.st === "idle" || f.st === "walk") return; }
-  const dx = tg.x - f.x, adx = Math.abs(dx), dy = tg.y - f.y, ady = Math.abs(dy), dir = Math.sign(dx) || f.face;
+  const dx = tg.x - f.x, adx = Math.abs(dx), dy = tg.y - f.y, ady = Math.abs(dy), dir = Math.sign(dx) || f.face, sty = AI_STYLE[f.id] || "mix";
   if (f.st === "hurt" && f.stag >= 2 && f.mp >= ESCAPE + 60 && rnd() < P.escape) { f.evq.push("D"); return; }
   if (f.st === "charge") { const safe = adx > 110 && !objs.some((p) => p.kind === "shot" && p.team !== f.team && Math.abs(p.x - f.x) < 140); f.hold.charge = safe && A.chargeT-- > 0; return; }
   if (f.st === "air") { if (!f.airAtk && adx < 36 && ady < 12 && rnd() < 0.35) f.evq.push("A"); return; }
@@ -441,14 +545,17 @@ function aiThink(f) {
   if (!h1 && (adx > 120 || (tgDown && adx > 60)) && rnd() < P.charge * (saving ? 3 : 1)) { A.chargeT = Math.floor(rand(50, 120)); f.hold.charge = true; return; }
   const lowHp = f.hp < f.maxHp * 0.25 && tg.mp >= 250 && A.lvl === 2;
   if (adx > 110) {
-    if (!saving && ady < 10 && f.mp >= f.d.moves.DFA.mp + 80 && rnd() < P.spec * 2) { if (doMove(f, "DFA", dir)) return; }
+    if (!saving && ady < 10 && f.mp >= f.d.moves.DFA.mp + 80 && rnd() < P.spec * (sty === "zone" ? 4 : 2)) { if (doMove(f, "DFA", dir)) return; }
     if (!Object.keys(f.buff).some((k) => f.buff[k] > 0) && f.mp > 320 && rnd() < P.spec * 0.3) { if (doMove(f, "DDJ", dir)) return; }
-    if (adx > 200 && f.st !== "run" && rnd() < 0.03 * P.aggr) { startRun(f, dir); A.keepRun = true; return; }
+    if (adx > (sty === "rush" ? 140 : 200) && f.st !== "run" && rnd() < (sty === "rush" ? 0.07 : 0.03) * P.aggr) { startRun(f, dir); A.keepRun = true; return; }
     if (f.st === "run") { if (adx < 70 || ady > 30) { setSt(f, "idle"); f.run = 0; A.keepRun = false; } else { f.hold.mx = dir; f.hold.my = Math.sign(dy) * (ady > 4 ? 1 : 0); if (adx < 90 && rnd() < 0.15) f.evq.push(rnd() < 0.5 ? "A" : "J"); else if (adx < 130 && f.mp >= VANISH_MP + 120 && rnd() < 0.02) f.evq.push("D"); return; } }
     f.hold.mx = lowHp ? 0 : dir; f.hold.my = ady > 3 ? Math.sign(dy) : 0; return;
   }
   if (adx > 38) {
-    if (!saving && ady < 12 && f.mp >= 220 && rnd() < P.spec) { if (doMove(f, pick(["DFJ", "DDA", "DFA"]), dir)) return; }
+    // a zoner steps back out of reach for a moment (a timer, so it does not jitter on the spot)
+    if (A.backT > 0) { A.backT--; f.hold.mx = -dir; f.hold.my = ady > 3 ? Math.sign(dy) : 0; return; }
+    if (sty === "zone" && adx < 90 && f.x > WALL + 30 && f.x < AW - WALL - 30 && rnd() < 0.02) { A.backT = 24; return; }
+    if (!saving && ady < 12 && f.mp >= 220 && rnd() < P.spec) { if (doMove(f, sty === "zone" ? "DFA" : pick(["DFJ", "DDA", "DFA"]), dir)) return; }
     if (rnd() < 0.012 * P.aggr && ady < 10) { f.hold.mx = dir; jump(f); return; }
     f.hold.mx = lowHp && rnd() < 0.5 ? -dir : dir; f.hold.my = ady > 3 ? Math.sign(dy) : 0; return;
   }
@@ -457,14 +564,19 @@ function aiThink(f) {
   if (ady > 5) { f.hold.my = Math.sign(dy); return; }
   if (adx < 14) { f.hold.mx = -dir; return; }
   const punish = tg.st === "move" && tg.mv && tg.mv.len && tg.t > tg.mv.len - 14;
+  // a turtle gets thrown: only once the guard has been up a moment, and not again straight away
+  // a grappler also throws someone who just stands there
+  const throwable = tg.st === "charge" || (tg.st === "block" && tg.t > 16) || (sty === "grapple" && (tg.st === "idle" || tg.st === "walk"));
+  if (throwable && tick > (A.throwT || 0) && f.mp >= QUICK_MP && rnd() < [0.01, 0.025, 0.04][A.lvl] * (sty === "grapple" ? 2 : 1) && throwTarget(f) === tg) { A.throwT = tick + (sty === "grapple" ? 100 : 150); if (quickMove(f, "QD")) return; }
   if (tg.st === "block" && A.lvl >= 1 && rnd() < 0.06) { if (f.mp >= 240 && doMove(f, pick(["DDA", "DUA"]), dir)) return; }
   if (punish || tick >= A.nextA) { A.nextA = tick + (A.lvl === 2 ? 8 : 14) + Math.floor(rand(0, 8)); if (rnd() < P.aggr) f.evq.push("A"); }
 }
 
 /* ---------- match flow ---------- */
 let fightTicks = 0;
-let state = "menu", match = null, round = 0, timer = 99, introT = 0, koT = 0, wins = [0, 0], unlockedHidden = false;
+let state = "menu", match = null, round = 0, timer = 99, introT = 0, introLen = 110, koT = 0, wins = [0, 0], unlockedHidden = false, firstHit = false, perfect = false;
 try { unlockedHidden = localStorage.getItem("akhada:legends") === "1"; } catch (e) { /* private mode */ }
+let medals = store.get("medals", []); if (!Array.isArray(medals)) medals = [];
 const roster = () => ORDER.filter((id) => !ROSTER[id].hidden || unlockedHidden);
 const regular = () => ORDER.filter((id) => !ROSTER[id].legend && !ROSTER[id].hidden);
 function teamsFor(cfg) {
@@ -477,6 +589,11 @@ function teamsFor(cfg) {
     if (boss && cfg.players === 2) t1[0].hpK = 1.6;
     return t0.concat(t1);
   }
+  if (cfg.mode === "dangal") {   // one human against a CPU that gets tougher every three bouts
+    const t1 = mk(cfg.foe, 1, "cpu"); t1.lvl = dangalLvl(cfg.bout);
+    if (cfg.bout > 9) t1.hpK = Math.min(1.6, 1 + (cfg.bout - 9) * 0.1);
+    return [mk(cfg.p1, 0, "p0"), t1];
+  }
   if (cfg.mode === "team") {
     const t0 = [mk(cfg.p1, 0, "p0"), mk(cfg.p2, 0, cfg.players === 2 ? "p1" : "cpu")];
     const pool = regular().filter((i) => i !== cfg.p1 && i !== cfg.p2);
@@ -485,8 +602,16 @@ function teamsFor(cfg) {
   }
   return [mk(cfg.p1, 0, "p0"), mk(cfg.p2, 1, cfg.players === 2 ? "p1" : "cpu")];
 }
+const dangalLvl = (bout) => Math.min(2, Math.floor((bout - 1) / 3));
+// the next Dangal challenger (never the one just beaten), on a random stage; Legends join after bout 6
+function dangalFoe(m) {
+  const pool = regular().concat(m.bout > 6 ? ["ashwatthama", "jatayu"] : []).filter((i) => i !== m.p1 && i !== m.foe);
+  m.foe = pick(pool); m.stage = Math.floor(Math.random() * STAGES.length);
+}
 function startMatch(cfg) {
   match = cfg; wins = [0, 0]; round = 0;
+  if (cfg.mode === "arcade") cfg.runT0 = cfg.runT || 0;   // a lost fight's time is dropped, so retrying and continuing count the same
+  if (cfg.mode === "arcade") store.set("ladder", { p1: cfg.p1, p2: cfg.p2, players: cfg.players, ladder: cfg.ladder, stages: cfg.stages, step: cfg.step, runT: cfg.runT || 0, runCombo: cfg.runCombo || 0 });
   const list = teamsFor(cfg); match.list = list;
   stage = STAGES[cfg.mode === "arcade" ? cfg.stages[cfg.step] : cfg.stage];
   for (const s of list) fighterArt(s.id);
@@ -504,18 +629,26 @@ function startRound() {
     if (match.mode === "training") { f.train = true; f.dummy = true; f.mp = 500; }
     if (match.online) f.net = true;   // every round of an online match is driven by the exchanged inputs
     f.fair = !!match.fair;
-    if (f.fair) {   // fair fight: the same health for everyone; a bigger body is easier to hit, so it takes a little less
+    if (f.fair) {   // fair fight: the same health for everyone, and a tuned share of the damage taken (FAIR_TAKE)
       f.hp = f.maxHp = f.lag = 500;
       f.dmgTake = FAIR_TAKE[f.id] || clamp(Math.pow(52 / f.d.h, 0.85), 0.72, 1);
       if (f.d.spd < 1.3) f.spdK = 1.3 / f.d.spd;
     }
-    f.evq = [];
+    if (match.mode === "dangal" && s.ctrl === "p0" && match.carry) { f.hp = f.lag = Math.max(1, Math.round(f.maxHp * Math.min(1, match.carry.hp + 0.35))); f.mp = match.carry.mp; }   // health carries over, plus a third back
+    if (match.twist === "glass") f.hp = f.lag = f.maxHp = Math.round(f.maxHp * 0.6);
+    if (match.twist === "full") f.mp = 500;
+    f.evq = []; f.hp0 = f.hp;   // a round won without losing any of this health is a Perfect
     const base = f.fair ? 1 : f.d.dmgMul || 1;
     if (s.ctrl === "cpu") { f.ai = { lvl: s.lvl, seen: new Map(), nextA: 0, blockT: 0, dodgeT: 0, idle: 0, mpK: [0.9, 1.05, 1.25][s.lvl] }; f.dmgMul = base * (f.fair ? 1 : [0.85, 1, 1.12][s.lvl]); }
     else f.dmgMul = base;
     return f;
   });
+  // two fighters a side make the HUD two rows deep: the touch buttons in full screen move down to match
+  const wrap = $("stage-wrap"); if (wrap) wrap.classList.toggle("ak-two", L.length > 2);
   cam = clamp(AW / 2 - LW / 2, 0, AW - LW); timer = 99; fightTicks = 0; introT = 0; state = "intro"; stats.t0 = performance.now();
+  firstHit = false; perfect = false;
+  // the first round of an Arcade fight opens with the challenger's line (any button skips it)
+  introLen = match.mode === "arcade" && round === 1 && typeof STORY !== "undefined" ? 280 : 110;
 }
 const stats = { t0: 0 };
 function teamAlive(team) { return fighters.some((f) => f.team === team && alive(f)); }
@@ -524,6 +657,9 @@ function endRound(winner) {
   state = "ko"; koT = 0; slowmo = 50;
   if (winner >= 0) wins[winner]++;
   roundWinner = winner;
+  perfect = winner >= 0 && match.mode !== "training" && fighters.filter((f) => f.team === winner).every((f) => f.hp >= f.hp0);
+  if (match.mode === "arcade") { match.runT = (match.runT || 0) + fightTicks; match.runCombo = Math.max(match.runCombo || 0, ...fighters.filter((f) => f.ctrl === "p0").map((f) => f.maxCombo)); }
+  if (perfect) S.crowd();
 }
 let roundWinner = -1;
 // the final Arcade fight: Barbarik's first arrow never misses and takes half of everyone's health
@@ -536,8 +672,18 @@ function bossOpener() {
   else b.opener = false;
 }
 function afterRound() {
+  if (match.mode === "dangal") return dangalNext(roundWinner);
+  if (match.twist === "sudden" && roundWinner >= 0) return matchOver(roundWinner);
   if (wins[0] >= 2 || wins[1] >= 2 || round >= 5) return matchOver(wins[0] > wins[1] ? 0 : wins[1] > wins[0] ? 1 : -1);
   startRound();
+}
+// Dangal: one round a bout. A win goes straight on to the next challenger, a draw replays the bout
+function dangalNext(w) {
+  const m = match, me = fighters.find((f) => f.ctrl === "p0");
+  if (w === 1 || !me) return matchOver(1);
+  if (w === 0) { m.bout++; m.streak++; if (m.streak > store.get("dangal", 0)) store.set("dangal", m.streak); dangalFoe(m); }
+  m.carry = { hp: me.hp / me.maxHp, mp: me.mp };
+  startMatch(m);
 }
 function matchOver(w) {
   state = "over";
@@ -547,23 +693,62 @@ function matchOver(w) {
   let title, note = "", next = null;
   if (two) title = w < 0 ? "Draw" : "Player " + (w + 1) + " wins";
   else title = humanWon ? "Victory" : w < 0 ? "Draw" : "Defeat";
-  if (m.mode === "arcade") {
-    if (humanWon && m.step + 1 < m.ladder.length) { note = "Next: " + ROSTER[m.ladder[m.step + 1]].name + " at " + STAGES[m.stages[m.step + 1]].name + "."; next = "Next fight"; }
+  if (m.mode === "dangal") {
+    const best = store.get("dangal", 0), foe = fighters.find((f) => f.team === 1);
+    title = "Dangal over";
+    note = (m.streak ? m.streak + " bout" + (m.streak > 1 ? "s" : "") + " won in a row. " : "No bouts won this time. ") + (m.streak && m.streak >= best ? "Your best streak." : "Best streak: " + best + ".") + (foe ? " " + foe.d.name + " ended it in bout " + m.bout + "." : "");
+    next = "Go again";
+  } else if (m.mode === "arcade") {
+    if (humanWon && m.step + 1 < m.ladder.length) { store.set("ladder", { p1: m.p1, p2: m.p2, players: m.players, ladder: m.ladder, stages: m.stages, step: m.step + 1, runT: m.runT || 0, runCombo: m.runCombo || 0 }); note = "Next: " + ROSTER[m.ladder[m.step + 1]].name + " at " + STAGES[m.stages[m.step + 1]].name + "."; next = "Next fight"; }
     else if (humanWon) {
       title = "The akhada is yours";
       const first = !unlockedHidden; unlockedHidden = true; try { localStorage.setItem("akhada:legends", "1"); } catch (e) { /* ignore */ }
-      note = first ? "Barbarik lowers his bow. He and his father Ghatotkacha bow to you, and both are yours to play." : "You beat Barbarik in the final fight.";
-      if (first) { buildGrids(); Arcade.toast("Ghatotkacha and Barbarik have joined the akhada"); }
+      // the fighter's own ending, and a star on their portrait for clearing the Arcade
+      const tale = typeof STORY !== "undefined" && STORY.fighters[m.p1];
+      const parts = [tale && tale.end, first && "Barbarik lowers his bow. He and his father Ghatotkacha are now yours to play."];
+      for (const id of [m.p1].concat(m.players === 2 ? [m.p2] : [])) if (!medals.includes(id)) medals.push(id);
+      store.set("medals", medals); store.set("ladder", null);
+      // records per fighter: the fastest clear (fighting time) and the longest combo on the way
+      const rec = store.get("records", {}), r = rec[m.p1] || {}, secs = Math.round((m.runT || 0) / 60), quick = !r.time || secs < r.time;
+      rec[m.p1] = { time: quick ? secs : r.time, combo: Math.max(r.combo || 0, m.runCombo || 0) }; store.set("records", rec);
+      note = parts.concat("Fighting time " + clock(secs) + (quick && r.time ? ", a new record" : "") + ".").filter(Boolean).join(" ");
+      buildGrids(); if (first) Arcade.toast("Ghatotkacha and Barbarik have joined the akhada");
       next = "Play again";
-    } else { note = "Fight " + (m.step + 1) + " of " + m.ladder.length + ". The ladder waits."; next = "Try again"; }
+    } else { m.runT = m.runT0 || 0; note = "Fight " + (m.step + 1) + " of " + m.ladder.length + ". The ladder waits."; next = "Try again"; }
+  } else if (m.mode === "daily") {
+    if (humanWon && m.day !== dayKey()) note = "Won, but that was yesterday's challenge, so the streak waits for today's.";
+    else if (humanWon) { const st = dailyWin(m.day); note = "Daily challenge won. Streak: " + st.streak + " day" + (st.streak > 1 ? "s" : "") + "."; }
+    else note = "Today's challenge stays until midnight.";
+    next = humanWon ? "Play it again" : "Try again";
   } else next = "Rematch";
-  if (m.online) { netMatchOver(w); return; }
+  shareMsg = shareText(m, w, humanWon);
+  $("share").hidden = !!m.online || two;
+  if (m.online) { $("end-hindi").textContent = ""; netMatchOver(w); return; }
   $("end-title").textContent = title;
-  $("end-result").textContent = fighters.filter((f) => f.team === 0).map((f) => f.d.name).join(" and ") + " vs " + fighters.filter((f) => f.team === 1).map((f) => f.d.name).join(" and ");
-  $("end-note").textContent = (note ? note + " " : "") + "Best combo " + best + " hits" + (hells ? ", " + hells + " Hell move" + (hells > 1 ? "s" : "") : "") + ".";
+  $("end-result").textContent = fighters.filter((f) => f.team === 0).map((f) => f.d.name).join(" and ") + " vs " + fighters.filter((f) => f.team === 1).map((f) => f.d.name).join(" and ") + (m.mode === "dangal" ? ", bout " + m.bout : "");
+  $("end-hindi").textContent = m.online ? "" : two ? (w < 0 ? "Barabar" : "Jeet!") : m.mode === "dangal" ? "Dangal khatam" : humanWon ? (title === "The akhada is yours" ? "Akhada aapka hai" : "Jeet!") : w < 0 ? "Barabar" : "Haar";
+  const brag = [best > 1 ? "Best combo " + best + " hits" : "", hells ? hells + " Hell move" + (hells > 1 ? "s" : "") : ""].filter(Boolean).join(", ");
+  $("end-note").textContent = ((note ? note + " " : "") + (brag ? brag + "." : "")).trim();
   $("continue").textContent = next; $("continue").dataset.win = humanWon ? "1" : "0";
   $("card-menu").hidden = true; $("card-end").hidden = false; $("overlay").hidden = false;
 }
+// a result to send a friend
+let shareMsg = "";
+function shareText(m, w, won) {
+  const me = fighters.find((f) => f.ctrl === "p0"), foe = fighters.find((f) => f.team === 1), score = wins[0] + "–" + wins[1];
+  const who = me ? me.d.name : "My fighter", them = foe ? foe.d.name : "the CPU";
+  if (m.mode === "dangal" && !m.streak) return "Akhada Dangal: " + who + " went in against " + them + ". Can you win a bout?";
+  if (m.mode === "dangal") return "Akhada Dangal: " + who + " won " + m.streak + " bout" + (m.streak === 1 ? "" : "s") + " in a row. Can you beat that?";
+  if (m.mode === "daily") return "Akhada daily challenge, " + new Date(m.day + "T12:00").toLocaleDateString("en-GB", { day: "numeric", month: "long" }) + ": " + who + (won ? " beat " : " lost to ") + them + " " + score + " (" + twistOf(m.twist).name + ").";
+  if (m.mode === "arcade" && won && m.step + 1 >= m.ladder.length) return "I cleared the Akhada Arcade with " + who + " in " + clock(Math.round((m.runT || 0) / 60)) + " of fighting.";
+  if (m.mode === "arcade") return who + (won ? " beat " : " lost to ") + them + " in fight " + (m.step + 1) + " of " + m.ladder.length + " of the Akhada Arcade.";
+  return "Akhada: " + who + " " + score + " " + them + ".";
+}
+$("share").addEventListener("click", () => {
+  const url = "https://abhishekrai.dev/game/akhada/";
+  if (navigator.share) navigator.share({ text: shareMsg, url }).catch(() => {});
+  else open("https://wa.me/?text=" + encodeURIComponent(shareMsg + " " + url), "_blank", "noopener");
+});
 $("continue").addEventListener("click", () => {
   if ($("continue").dataset.online) {
     if (typeof NET === "undefined" || !NET.peer) return;
@@ -576,9 +761,11 @@ $("continue").addEventListener("click", () => {
   if (m.mode === "arcade") {
     if ($("continue").dataset.win === "1") { if (m.step + 1 < m.ladder.length) m.step++; else { Object.assign(m, newLadder(m)); } }
   }
+  if (m.mode === "dangal") { Object.assign(m, { bout: 1, streak: 0, carry: null }); dangalFoe(m); }
+  if (m.mode === "daily") Object.assign(m, dailyCfg());   // after midnight "Play it again" brings the new day's fight
   $("card-end").hidden = true; startMatch(m);
 });
-$("again").addEventListener("click", () => { delete $("continue").dataset.resume; delete $("continue").dataset.online; $("continue").disabled = false; $("again").textContent = "Back to select"; NETON = false; if (typeof NET !== "undefined") NET.started = false; paused = false; $("card-end").hidden = true; $("card-menu").hidden = false; state = "menu"; demo(); if (typeof netUi === "function") netUi(); const b = document.querySelector(".pad .pause-btn"); if (b) b.textContent = "Pause"; });
+$("again").addEventListener("click", () => { delete $("continue").dataset.resume; delete $("continue").dataset.online; $("continue").disabled = false; $("again").textContent = "Back to select"; NETON = false; if (typeof NET !== "undefined") NET.started = false; paused = false; $("card-end").hidden = true; $("card-menu").hidden = false; state = "menu"; buildGrids(); demo(); if (typeof netUi === "function") netUi(); const b = document.querySelector(".pad .pause-btn"); if (b) b.textContent = "Pause"; });
 
 function update() {
   tick++;
@@ -595,7 +782,11 @@ function update() {
   if (paused) return;
   if (countdown > 0) { countdown--; return; }
   drawing++; ambient(); drawing--;
-  if (state === "intro") { if (++introT >= 110) { state = "fight"; bossOpener(); } tickWorld(true); return; }
+  if (state === "intro") {
+    if (++introT === introLen - 40) S.bell();
+    if (introT >= introLen) { state = "fight"; bossOpener(); }
+    tickWorld(true); return;
+  }
   if (cine) { if (++cine.t >= cine.len) { cine = null; for (const f of fighters) f.evq = []; } return; }
   if (hitstop > 0) { hitstop--; return; }
   if (slowmo > 0) { slowmo--; if (slowmo % 3) return; }
@@ -765,7 +956,6 @@ function drawFighter(f) {
   if (buff && !hellOn) {   // a ring of the buff's colour at the feet, and a few motes rising
     g.save(); g.globalCompositeOperation = "lighter"; g.strokeStyle = BUFF_COL[buff]; g.globalAlpha = 0.5 + 0.3 * Math.sin(tick * 0.2); g.lineWidth = 1;
     g.beginPath(); g.ellipse(x, f.y - (f.bob || 0), bodyW(f) * 1.6, 3.2, 0, 0, Math.PI * 2); g.stroke(); g.restore();
-    if (tick % 5 === 0) parts.push({ x: f.x + (Math.random() - 0.5) * bodyW(f) * 2, y: f.y, z: f.z + Math.random() * bodyH(f), vx: 0, vz: 0.6, life: 22, max: 22, col: BUFF_COL[buff], r: 1.6, add: true });
   }
   if (f.st === "charge") animDraw("aura", 0, x, y - bodyH(f) * 0.5, { frame: Math.floor(tick / 4), sc: bodyH(f) / 70, a: 0.9 });
   const blink = (f.st === "getup" || f.inv > 0 && f.st !== "move") && tick % 4 < 2;
@@ -899,7 +1089,7 @@ function drawFrame() {
   for (const c of cast) { if (c.d) drawFighter(c); else if (c.kind === "wall") c.draw(c); else c.draw(c); }
   for (const o of objs) if (o.kind === "fx" && o.draw) o.draw(o);
   for (const f of fighters) if (f.st === "move" && f.mv && f.mv.drawFx) f.mv.drawFx(f, f.t);
-  for (const f of fighters) if (f.zap && f.zap.t-- > 0) { g.save(); g.globalCompositeOperation = "lighter"; g.strokeStyle = "#fff38a"; g.lineWidth = 1; g.beginPath(); let px = f.zap.x1 - cam, py = f.zap.y - 30; g.moveTo(px, py); for (let i = 1; i <= 5; i++) { px = lerp(f.zap.x1, f.zap.x2, i / 5) - cam; g.lineTo(px, py + rand(-6, 6)); } g.stroke(); g.restore(); }
+  for (const f of fighters) if (f.zap && f.zap.t > 0) { g.save(); g.globalCompositeOperation = "lighter"; g.strokeStyle = "#fff38a"; g.lineWidth = 1; g.beginPath(); let px = f.zap.x1 - cam, py = f.zap.y - 30; g.moveTo(px, py); for (let i = 1; i <= 5; i++) { px = lerp(f.zap.x1, f.zap.x2, i / 5) - cam; g.lineTo(px, py + rand(-6, 6)); } g.stroke(); g.restore(); }
   drawParts();
   drawAmbient();
   for (const t of texts) { g.globalAlpha = Math.min(1, t.life / 20); text(t.msg, t.x - cam, t.y, t.big ? 9 : 7, t.col, "center", t.big ? "Newsreader" : "IBM Plex Sans", true); g.globalAlpha = 1; }
@@ -911,14 +1101,48 @@ function drawFrame() {
   if (state === "loading") { g.fillStyle = "rgba(10,8,14,0.6)"; g.fillRect(0, 0, LW, LH); text(match && match.online ? "Loading, waiting for your opponent" : "Loading", LW / 2, LH / 2, 9, "#f7f4ee"); }
   if (NETON) netDraw();
   if (state === "intro") {
-    const k = introT;
-    if (k < 70) text(match && match.mode === "training" ? "Training" : "Round " + round, LW / 2, LH / 2 - 10, 18, "#f7f4ee", "center", "Newsreader", true);
-    else text("Fight!", LW / 2, LH / 2 - 10, 22 + (k - 70) * 0.1, "#f07ab8", "center", "Newsreader", true);
-    if (k < 70) text(stage.name, LW / 2, LH / 2 + 10, 8, "#e8dcc8");
+    const pre = introLen - 110, k = introT - pre;
+    if (k < 0) drawChallenger(introT, pre);
+    else if (k < 70) {
+      const m = match || {}, dangal = m.mode === "dangal";
+      text(m.mode === "training" ? "Training" : dangal ? "Bout " + m.bout : "Round " + round, LW / 2, LH / 2 - 12, 18, "#f7f4ee", "center", "Newsreader", true);
+      // the round in Hindi, as the akhada announcer calls it; the deciding round is the last one
+      const sub = m.mode === "training" ? "" : m.mode === "daily" && round === 1 ? "Daily · " + twistOf(m.twist).name : dangal ? LEVELS[dangalLvl(m.bout)] + " CPU" + (m.streak ? " · streak " + m.streak : "") : (wins[0] === 1 && wins[1] === 1) || round >= 5 ? "Aakhri daur" : DAUR[round - 1] || "";
+      if (sub) text(sub, LW / 2, LH / 2 + 4, 7.5, "#ffd36a", "center", "Newsreader", true);
+      text(stage.name, LW / 2, LH / 2 + (sub ? 15 : 10), 7, "#e8dcc8");
+    }
+    else { text("Fight!", LW / 2, LH / 2 - 10, 22 + (k - 70) * 0.1, "#f07ab8", "center", "Newsreader", true); text("Shuru!", LW / 2, LH / 2 + 10, 8, "#ffd36a", "center", "Newsreader", true); }
   }
-  if (state === "ko" && koT < 120) text(roundWinner < 0 ? "Double K.O." : "K.O.", LW / 2, LH / 2 - 14, 26, "#f07ab8", "center", "Newsreader", true);
+  if (state === "ko" && koT < 120) {
+    text(roundWinner < 0 ? "Double K.O." : "K.O.", LW / 2, LH / 2 - 14, 26, "#f07ab8", "center", "Newsreader", true);
+    if (perfect && koT > 20) text("Perfect", LW / 2, LH / 2 + 10, 13, "#ffd36a", "center", "Newsreader", true);
+  }
   if (paused) { g.fillStyle = "rgba(10,8,14,0.55)"; g.fillRect(0, 0, LW, LH); text(TOUCH && !document.documentElement.classList.contains("kbd") ? "Paused. Tap Resume" : "Paused. Press P to resume", LW / 2, LH / 2, 10, "#f7f4ee"); }
   else if (countdown > 0) text(String(Math.ceil(countdown / 30)), LW / 2, LH / 2, 22, "#f07ab8", "center", "Newsreader", true);
+}
+const DAUR = ["Pehla daur", "Doosra daur", "Teesra daur", "Chautha daur"];   // first, second, third, fourth round
+function wrapLines(s, maxW, size, font) {
+  g.font = "500 " + size + "px " + font + ", sans-serif";
+  const out = []; let line = "";
+  for (const w of s.split(" ")) { const t = line ? line + " " + w : w; if (line && g.measureText(t).width > maxW) { out.push(line); line = w; } else line = t; }
+  if (line) out.push(line); return out;
+}
+// before an Arcade fight: the challenger steps up and says why you will not get past them
+function drawChallenger(t, len) {
+  const m = match, id = m && m.ladder && m.ladder[m.step]; if (!id || typeof STORY === "undefined") return;
+  const tale = STORY.fighters[id] || {}, line = id === "barbarik" ? STORY.finalLine : tale.line || "", d = ROSTER[id];
+  g.save(); g.globalAlpha = clamp(Math.min(t / 12, (len - t) / 12), 0, 1);
+  const by = 124, bh = 74;
+  const gr = g.createLinearGradient(0, by, 0, by + bh); gr.addColorStop(0, "rgba(8,6,12,0)"); gr.addColorStop(0.18, "rgba(8,6,12,0.82)"); gr.addColorStop(1, "rgba(8,6,12,0.9)");
+  g.fillStyle = gr; g.fillRect(0, by, LW, bh);
+  const pf = FACE_FR[id], pim = IMG.faces, slide = Math.max(0, 1 - t / 14) * 30;
+  if (pim && pf) { g.save(); g.translate(LW - 14 + slide, by + 14); g.scale(-1, 1); g.drawImage(pim, pf[0], pf[1], pf[2], pf[3], 0, 0, 52, 52); g.restore(); g.strokeStyle = d.col || "#ffd36a"; g.lineWidth = 1; g.strokeRect(LW - 66.5 + slide, by + 13.5, 53, 53); }
+  text(("Fight " + (m.step + 1) + " of " + m.ladder.length + " · " + stage.name).toUpperCase(), 16, by + 18, 5.5, "#ffd36a", "left", "IBM Plex Sans", true);
+  text(d.name, 16, by + 31, 12, "#fff6dc", "left", "Newsreader", true);
+  const lines = wrapLines("“" + line + "”", LW - 100, 7.5, "Newsreader").slice(0, 3);
+  lines.forEach((l, i) => text(l, 16, by + 45 + i * 9.5, 7.5, "#e8dcc8", "left", "Newsreader"));
+  text("Attack or Jump skips", LW - 16, LH - 6, 5, "rgba(232,220,200,0.6)", "right");
+  g.restore();
 }
 function drawCine() {
   const c = cine, k = Math.min(1, c.t / 8), out = c.t > c.len - 8 ? (c.len - c.t) / 8 : 1, f = c.f, left = f.team === 0;
@@ -957,7 +1181,7 @@ function drawHud() {
       const mp = f.mp / 500, ready = f.mp >= f.d.moves.H1.mp;
       g.fillStyle = f.mpFlash > 0 && tick % 6 < 3 ? "#ffffff" : ready ? "#ffd36a" : "#4aa3ff"; g.fillRect(left ? bx : bx + w * (1 - mp), y0 + 15, w * mp, 2);
       g.fillStyle = "rgba(255,255,255,0.7)"; for (const m of [0.2, 0.4, 0.6, 0.8]) g.fillRect(left ? bx + w * m : bx + w * (1 - m), y0 + 14, 1, 4);
-      if (ready && f.ctrl[0] === "p") text(f.mp >= f.d.moves.H2.mp && canAwaken(f) ? "AWAKENED" : "HELL", left ? bx + w + 4 : bx - 4, y0 + 16, 5.5, tick % 30 < 20 ? "#ffd36a" : "#fff6dc", left ? "left" : "right", "IBM Plex Sans", true);
+      if (ready && !(f.train && (f.ctrl === "dummy" || (f.ctrl[0] === "p" && match.infinite)))) text((f.mp >= f.d.moves.H2.mp && canAwaken(f) ? "AWAKENED " : "HELL ") + Math.floor(f.mp), left ? bx + w + 4 : bx - 4, y0 + 16, 5.5, tick % 30 < 20 ? "#ffd36a" : "#fff6dc", left ? "left" : "right", "IBM Plex Sans", true);
       // active buffs: a coloured chip with a draining bar, so it is clear what is on and for how long
       let cx = left ? bx : bx + w;
       for (const k in BUFF_INFO) {
@@ -984,7 +1208,17 @@ function drawHud() {
   g.fillStyle = "rgba(10,8,14,0.65)"; g.fillRect(LW / 2 - 11, 5, 22, 15);
   const training = match && match.mode === "training";
   text(training ? "∞" : String(Math.max(0, timer)), LW / 2, 13, 10, !training && timer <= 10 ? "#ff8a3a" : "#f7f4ee", "center", "Newsreader", true);
+  if (match && match.mode === "dangal") text("Bout " + match.bout, LW / 2, 26, 6, "#ffd36a", "center", "IBM Plex Sans", true);
   if (training) {
+    const me = human(0);
+    if (me) {
+      // the trials under your health bar, and your last few presses along the bottom
+      const done = trialsDone[me.id] || [];
+      text("TRIALS", 8, 40, 5, "#c9b896", "left", "IBM Plex Sans", true);
+      TRIALS.forEach((tr, i) => text((done[i] ? "✓ " : "○ ") + tr.label(me.d), 8, 48 + i * 8, 5.5, done[i] ? "#ffd36a" : "#e8dcc8", "left", "IBM Plex Sans", true));
+      const log = (me.inLog || []).filter((e) => tick - e.t < 150);
+      if (log.length) text(log.map((e) => e.s).join("  "), 8, LH - 8, 7, "#f7f4ee", "left", "IBM Plex Sans", true);
+    }
     const live = tick - train.last < 70 && train.hits;
     text(live ? train.hits + " hits, " + train.dmg + " damage" : "Training", LW / 2, 28, 7, live ? "#ffd36a" : "#e8dcc8", "center", "IBM Plex Sans", true);
     if (train.best) text("Best " + train.best, LW / 2, 37, 6, "#e8dcc8");
@@ -1010,7 +1244,7 @@ try { Object.assign(cfg, JSON.parse(localStorage.getItem("akhada:cfg") || "{}"))
 // settings saved by another version of the page are checked before use
 cfg.lvl = [0, 1, 2].includes(cfg.lvl) ? cfg.lvl : 2;
 cfg.stage = Number.isInteger(cfg.stage) && cfg.stage >= -1 && cfg.stage < STAGES.length ? cfg.stage : -1;
-if (!["arcade", "versus", "team", "training", "online"].includes(cfg.mode)) cfg.mode = "arcade";
+if (!["arcade", "dangal", "daily", "versus", "team", "training", "online"].includes(cfg.mode)) cfg.mode = "arcade";
 if (!["stand", "block", "cpu"].includes(cfg.dummy)) cfg.dummy = "stand";
 if (![1, 2].includes(cfg.players)) cfg.players = 1;
 cfg.fair = cfg.fair !== false; cfg.infinite = cfg.infinite !== false;
@@ -1032,9 +1266,17 @@ function chips(el, items, cur, onPick) {
    large on either side. Mouse or touch: tap a portrait (tap a side panel to choose which side
    you are picking). Keyboard: WASD or arrows move, J or Enter picks, L goes back; with two
    players on the keyboard, player 2 uses the arrows and 1. */
-const SEL = { side: 1, cur: [-1, -1], locked: [false, false] };
+const SEL = { side: 1, cur: [-1, -1], locked: [false, false], cont: true };
+// an Arcade ladder saved in this browser for the current pick(s), checked before use
+function savedLadder() {
+  const L = store.get("ladder", null);
+  if (!L || !Array.isArray(L.ladder) || !Array.isArray(L.stages) || !Number.isInteger(L.step) || L.step < 1 || L.step >= L.ladder.length) return null;
+  if (L.ladder.some((id) => !ROSTER[id]) || L.stages.some((i) => !STAGES[i]) || L.stages.length !== L.ladder.length) return null;
+  if (L.p1 !== cfg.p1 || L.players !== cfg.players || (cfg.players === 2 && L.p2 !== cfg.p2)) return null;
+  return L;
+}
 const online = () => cfg.mode === "online";
-const needsP2 = () => !online() && (cfg.mode !== "arcade" || cfg.players === 2);
+const needsP2 = () => !online() && cfg.mode !== "dangal" && cfg.mode !== "daily" && (cfg.mode !== "arcade" || cfg.players === 2);
 const twoKeys = () => cfg.players === 2 && ["versus", "team", "arcade"].includes(cfg.mode);
 const selPool = () => online() ? roster().filter((id) => !ROSTER[id].hidden) : roster();
 const selTiles = () => selPool().concat(needsP2() ? ["random"] : []);
@@ -1048,25 +1290,31 @@ function sideInfo(n, id) {
   bigPortrait($("big" + n), id);
   const d = ROSTER[id];
   $("name" + n).textContent = id === "random" ? "Random" : d ? d.name : "";
-  $("el" + n).textContent = id === "random" ? "Anyone" : d ? d.el + (d.legend ? " · Legend" : d.hidden ? " · Overkill" : "") : "";
+  const r = medals.includes(id) && (store.get("records", {}) || {})[id];
+  $("el" + n).textContent = id === "random" ? "Anyone" : d ? d.el + (d.legend ? " · Legend" : d.hidden ? " · Overkill" : "") + (r ? " · ★ " + (r.time ? clock(r.time) : "") + (r.combo > 1 ? " · " + r.combo + " hits" : "") : medals.includes(id) ? " · ★" : "") : "";
 }
+const clock = (secs) => Math.floor(secs / 60) + ":" + String(secs % 60).padStart(2, "0");
 function buildGrids() {
   if (!roster().includes(cfg.p1) || (online() && ROSTER[cfg.p1].hidden)) cfg.p1 = "rai";
   if (cfg.p2 !== "random" && !roster().includes(cfg.p2)) cfg.p2 = "jatayu";
-  chips($("modes"), [["arcade", "Arcade"], ["versus", "Versus"], ["team", "Team battle"], ["training", "Training"], ["online", "Online β"]], cfg.mode, (v) => { if (v !== "online" && typeof netClose === "function") netClose(); cfg.mode = v; SEL.side = 1; SEL.locked = [false, false]; SEL.cur = [-1, -1]; refresh(); });
+  chips($("modes"), [["arcade", "Arcade"], ["dangal", "Dangal"], ["daily", "Daily"], ["versus", "Versus"], ["team", "Team battle"], ["training", "Training"], ["online", "Online β"]], cfg.mode, (v) => { if (v !== "online" && typeof netClose === "function") netClose(); cfg.mode = v; SEL.side = 1; SEL.locked = [false, false]; SEL.cur = [-1, -1]; refresh(); });
   const training = cfg.mode === "training";
   chips($("dummy"), [["stand", "Stands still"], ["block", "Always blocks"], ["cpu", "Fights back"]], cfg.dummy, (v) => { cfg.dummy = v; refresh(); });
   chips($("chakra"), [[true, "Infinite chakra"], [false, "Charge it yourself"]], cfg.infinite, (v) => { cfg.infinite = v; refresh(); });
-  $("trainwrap").hidden = !training; $("players").hidden = training || online();
+  const dangal = cfg.mode === "dangal", daily = cfg.mode === "daily", D = daily && dailyCfg();
+  $("trainwrap").hidden = !training; $("players").hidden = training || online() || dangal || daily;
   chips($("levels"), LEVELS.map((n, i) => [i, n]), cfg.lvl, (v) => { cfg.lvl = v; refresh(); });
   chips($("stages"), [[-1, "Random"]].concat(STAGES.map((s, i) => [i, s.name])), cfg.stage, (v) => { cfg.stage = v; refresh(); });
   chips($("rules"), [[true, "Fair fight"], [false, "Full power"]], cfg.fair, (v) => { cfg.fair = v; refresh(); });
   if (typeof MUSIC !== "undefined") chips($("music"), [[true, "On"], [false, "Off"]], MUSIC.on, (v) => { setMusic(v); buildGrids(); });
-  $("levelwrap").hidden = online() || training && cfg.dummy !== "cpu" || (cfg.players === 2 && cfg.mode === "versus");
-  $("rulewrap").hidden = cfg.mode === "arcade" || online();
-  $("rulenote").textContent = online() ? "" : cfg.mode === "arcade" ? "Eight fights, then the last one. The final bosses fight at full power." : cfg.fair ? "Fair fight: everyone has the same health and power, and one Hell move can only do so much. Awakened moves wait for low health." : (unlockedHidden ? "Full power: Legends and the two who joined at the end" : "Full power: Legends") + " keep their extra health and power. Awakened moves always wait for low health.";
+  $("levelwrap").hidden = online() || dangal || daily || training && cfg.dummy !== "cpu" || (cfg.players === 2 && cfg.mode === "versus");
+  $("rulewrap").hidden = cfg.mode === "arcade" || dangal || daily || online();
+  $("rulenote").textContent = online() ? "" : daily ? dailyNote(D) : dangal ? "Dangal: one-round bouts against CPU challengers until you lose. Your health carries over with a third back each bout, and the CPU gets tougher every three bouts. Best streak: " + store.get("dangal", 0) + "." : cfg.mode === "arcade" ? "Eight fights, then the last one. The final bosses fight at full power." : cfg.fair ? "Fair fight: everyone has the same health and power, and one Hell move can only do so much. Awakened moves wait for low health." : (unlockedHidden ? "Full power: Legends and the two who joined at the end" : "Full power: Legends") + " keep their extra health and power. Awakened moves always wait for low health.";
   for (const b of document.querySelectorAll("#players [data-players]")) b.setAttribute("aria-pressed", String(+b.dataset.players === cfg.players));
-  $("stagewrap").hidden = cfg.mode === "arcade";
+  $("stagewrap").hidden = cfg.mode === "arcade" || dangal || daily;
+  const L = cfg.mode === "arcade" && savedLadder();
+  $("ladderwrap").hidden = !L;
+  if (L) chips($("ladder"), [[true, "Continue: fight " + (L.step + 1) + " of " + L.ladder.length], [false, "New ladder"]], SEL.cont, (v) => { SEL.cont = v; buildGrids(); });
   // the grid
   const tiles = selTiles(), grid = $("grid"); grid.innerHTML = "";
   if (!needsP2()) SEL.side = 1;
@@ -1078,32 +1326,34 @@ function buildGrids() {
     if (id !== "random") b.style.backgroundPosition = (FACE_FR[id][0] / 64) / (ORDER.length - 1) * 100 + "% 0"; else b.textContent = "?";
     b.setAttribute("aria-label", id === "random" ? "Random" : ROSTER[id].name);
     if (id === cfg.p1) b.classList.add("p1");
+    if (medals.includes(id)) { b.classList.add("medal"); b.title = "Cleared the Arcade"; }
     if (needsP2() && id === cfg.p2) b.classList.add("p2");
     if (SEL.cur[0] === i && (SEL.side === 1 || twoKeys())) b.classList.add("cur1");
     if (needsP2() && SEL.cur[1] === i && (SEL.side === 2 || twoKeys())) { b.classList.add("cur2"); b.dataset.t2 = side2Tag(); }
     b.addEventListener("click", () => pickTile(i));
     grid.appendChild(b);
   });
-  sideInfo(1, cfg.p1);
-  const opp = online() ? (typeof NET !== "undefined" && NET.picks[1 - NET.side]) || null : cfg.p2;
+  sideInfo(1, daily ? D.p1 : cfg.p1);
+  const opp = online() ? (typeof NET !== "undefined" && NET.picks[1 - NET.side]) || null : daily ? D.p2 : cfg.p2;
   sideInfo(2, opp || "random");
   const mystery = (name, el) => { $("name2").textContent = name; $("el2").textContent = el; $("big2").textContent = "?"; $("big2").style.backgroundImage = "none"; };
   if (online() && !opp) mystery("Your friend", "Picks on their screen");
   if (cfg.mode === "arcade" && cfg.players === 1) mystery("9 challengers", "The Arcade ladder");
+  if (dangal) mystery("Endless challengers", "Dangal");
   $("tag2").textContent = side2Tag();
   $("side1").classList.toggle("active", SEL.side === 1 || twoKeys()); $("side2").classList.toggle("active", SEL.side === 2 || twoKeys());
-  $("selhint").textContent = online() ? "Pick your fighter. Your friend picks theirs." : twoKeys() ? "Player 1: WASD and J. Player 2: arrows and 1. Then Fight." : needsP2() ? (SEL.side === 1 ? "Pick your fighter (J or Enter), then the " + ({ CPU: "CPU fighter", Dummy: "dummy", Partner: "partner" }[side2Tag()] || "other fighter") + "." : "Now pick the " + (cfg.mode === "training" ? "dummy" : side2Tag() === "CPU" ? "CPU fighter" : side2Tag().toLowerCase()) + ". L goes back.") : "Pick your fighter, then Fight.";
+  $("selhint").textContent = daily ? "Everyone gets the same fight today." : online() ? "Pick your fighter. Your friend picks theirs." : twoKeys() ? "Player 1: WASD and J. Player 2: arrows and 1. Then Fight." : needsP2() ? (SEL.side === 1 ? "Pick your fighter (J or Enter), then the " + ({ CPU: "CPU fighter", Dummy: "dummy", Partner: "partner" }[side2Tag()] || "other fighter") + "." : "Now pick the " + (cfg.mode === "training" ? "dummy" : side2Tag() === "CPU" ? "CPU fighter" : side2Tag().toLowerCase()) + ". L goes back.") : "Pick your fighter, then Fight.";
   $("start1").textContent = "Fight"; $("start1").disabled = false;
   if (typeof netUi === "function") netUi();
   moveList();
 }
 function pickTile(i) {
-  const id = selTiles()[i]; if (!id) return;
+  const id = selTiles()[i]; if (!id || cfg.mode === "daily") return;   // the daily fight is the same for everyone
   if (SEL.side === 2 && needsP2()) { cfg.p2 = id; SEL.cur[1] = i; SEL.locked[1] = true; }
   else if (id !== "random") {
     cfg.p1 = id; SEL.cur[0] = i; SEL.locked[0] = true;
     if (needsP2() && !twoKeys()) { SEL.side = 2; SEL.cur[1] = Math.max(0, selTiles().indexOf(cfg.p2)); }
-    if (online() && typeof netSend === "function") { netSend({ k: "pick", id }); if (NET.side === 1) NET.meSet = false; }   // a new pick: press Ready again
+    if (online() && typeof netSend === "function") { netSend({ k: "pick", id, v: NET_V }); if (NET.side === 1) NET.meSet = false; }   // a new pick: press Ready again
   }
   refresh();
 }
@@ -1126,7 +1376,7 @@ addEventListener("keydown", (e) => {
   if (ok1) {
     e.preventDefault();
     if (online()) { pickTile(SEL.cur[0]); if (!$("start1").disabled && e.code === "Enter") $("start1").click(); return; }
-    const done = needsP2() ? (twoKeys() ? SEL.locked[0] && SEL.locked[1] : SEL.side === 2 && SEL.locked[1] && selTiles()[SEL.cur[1]] === cfg.p2) : SEL.locked[0] && selTiles()[SEL.cur[0]] === cfg.p1;
+    const done = cfg.mode === "daily" || (needsP2() ? (twoKeys() ? SEL.locked[0] && SEL.locked[1] : SEL.side === 2 && SEL.locked[1] && selTiles()[SEL.cur[1]] === cfg.p2) : SEL.locked[0] && selTiles()[SEL.cur[0]] === cfg.p1);
     if (done) { $("start1").click(); return; }
     if (twoKeys()) { const sv = SEL.side; SEL.side = 1; pickTile(SEL.cur[0]); SEL.side = sv; } else pickTile(SEL.cur[SEL.side - 1]);
     return;
@@ -1136,7 +1386,7 @@ addEventListener("keydown", (e) => {
 function refresh() { saveCfg(); buildGrids(); demo(); }
 for (const b of document.querySelectorAll("#players [data-players]")) b.addEventListener("click", () => { cfg.players = +b.dataset.players; refresh(); });
 function moveList() {
-  const d = ROSTER[cfg.p1], m = d.moves, el = $("movelist");
+  const d = ROSTER[cfg.mode === "daily" ? dailyCfg().p1 : cfg.p1], m = d.moves, el = $("movelist");
   const row = (k, mv, pre = "", post = "") => "<li><b>" + k + "</b> " + pre + mv.name + post + " <span class='muted'>· " + mv.mp + "</span></li>";
   const anyHp = cfg.mode === "training";
   el.innerHTML = "<p class='small muted' style='margin:0 0 6px'>" + d.blurb + " The number is the chakra each move costs (the bar holds 500).</p><ul>" +
@@ -1144,6 +1394,35 @@ function moveList() {
     row("Hell / D → J A", m.H1, "Hell move: ") + row("Hell (low HP) / D ↑ J A", m.H2, "Awakened: ", anyHp ? " (any HP)" : " (below 30% HP)") +
     (d.small ? row("J + A", d.small.QJ, "Quick: ") + row("A + D", d.small.QD, "Quick: ") : "") + row("Run, then D", { name: "Vanish", mp: VANISH_MP }) + "</ul>";
   $("movename").textContent = d.name + "'s moves";
+}
+/* the daily challenge: the same fight for everyone on the same day (fighters, stage, CPU level and a
+   twist on the rules, all from the date), and a streak of days won, kept in this browser */
+const TWISTS = [
+  { id: "full", name: "Full bars", desc: "everyone starts each round with a full chakra bar" },
+  { id: "glass", name: "Glass jaws", desc: "everyone has 60% of their health" },
+  { id: "charge", name: "Quick charge", desc: "charging fills chakra twice as fast" },
+  { id: "sudden", name: "Sudden death", desc: "one round decides it" }
+];
+const dayKey = (d = new Date()) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+function dailyCfg() {
+  const key = dayKey();
+  let h = 2166136261; for (const ch of "akhada:" + key) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; }
+  const r = () => { h = (h + 0x6D2B79F5) >>> 0; let t = h; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const pool = ORDER.filter((id) => !ROSTER[id].hidden), p1 = pool[Math.floor(r() * pool.length)], rest = pool.filter((i) => i !== p1);
+  return { day: key, p1, p2: rest[Math.floor(r() * rest.length)], stage: Math.floor(r() * STAGES.length), twist: TWISTS[Math.floor(r() * TWISTS.length)].id, lvl: r() < 0.35 ? 2 : 1 };
+}
+const twistOf = (id) => TWISTS.find((t) => t.id === id);
+function dailyNote(D) {
+  const st = store.get("daily", {}), tw = twistOf(D.twist), won = st.last === D.day;
+  return "Today's fight: " + ROSTER[D.p1].name + " against a " + LEVELS[D.lvl] + " CPU " + ROSTER[D.p2].name + " at " + STAGES[D.stage].name + ". Twist: " + tw.name + ", " + tw.desc + ". " +
+    (won ? "Won today. " : "") + "Streak: " + (dailyStreak(st) || 0) + " day" + (dailyStreak(st) === 1 ? "" : "s") + ".";
+}
+// the streak counts while the last win was today or yesterday
+function dailyStreak(st) { const y = new Date(); y.setDate(y.getDate() - 1); return st.last === dayKey() || st.last === dayKey(y) ? st.streak || 0 : 0; }
+function dailyWin(day) {
+  const st = store.get("daily", {}), today = dayKey();
+  if (day === today && st.last !== today) { st.streak = dailyStreak(st) + 1; st.last = today; st.best = Math.max(st.best || 0, st.streak); store.set("daily", st); }
+  return st;
 }
 // Arcade: eight fights (regular fighters, then Ashwatthama, Jatayu and Ghatotkacha), then Barbarik
 const BOSS_STAGE = { ashwatthama: 3, jatayu: 1, ghatotkacha: 2, barbarik: 0 };
@@ -1153,7 +1432,7 @@ function newLadder(c) {
   const pool = regular().filter((i) => i !== c.p1 && i !== p2), first = [];
   while (first.length < 8 - bosses.length && pool.length) first.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
   const ladder = first.concat(bosses, ["barbarik"]);
-  return { ladder, stages: ladder.map((id, i) => BOSS_STAGE[id] != null ? BOSS_STAGE[id] : [0, 2, 1, 3][i % 4]), step: 0 };
+  return { ladder, stages: ladder.map((id, i) => BOSS_STAGE[id] != null ? BOSS_STAGE[id] : [0, 2, 1, 3][i % 4]), step: 0, runT: 0, runCombo: 0 };
 }
 $("start1").addEventListener("click", () => {
   if (online()) { if (typeof NET !== "undefined" && NET.ws && NET.side === 1) netSetReady(!NET.meSet); else if (typeof netStart === "function") netStart(); return; }
@@ -1162,13 +1441,29 @@ $("start1").addEventListener("click", () => {
   if (c.p2 === "random") c.p2 = pick(roster().filter((i) => i !== c.p1 && !ROSTER[i].hidden));
   if (c.players === 2 && c.mode === "arcade" && c.p2 === c.p1) c.p2 = pick(regular().filter((i) => i !== c.p1));
   c.stage = c.stage < 0 ? Math.floor(Math.random() * STAGES.length) : c.stage;
-  c.fair = c.mode !== "arcade" && cfg.fair;
-  if (c.mode === "arcade") Object.assign(c, newLadder(c));
+  c.fair = !["arcade", "dangal"].includes(c.mode) && cfg.fair;   // the Arcade and Dangal are fought at full power
+  const L = c.mode === "arcade" && SEL.cont && savedLadder();
+  if (c.mode === "arcade") Object.assign(c, L ? { ladder: L.ladder.slice(), stages: L.stages.slice(), step: L.step, runT: +L.runT || 0, runCombo: +L.runCombo || 0 } : newLadder(c));
+  if (L && c.players === 2) c.p2 = L.p2;
+  if (c.mode === "dangal") { Object.assign(c, { bout: 1, streak: 0, carry: null, players: 1, foe: null }); dangalFoe(c); }
+  if (c.mode === "daily") Object.assign(c, dailyCfg(), { players: 1, fair: true });
   // two players need the keyboard; a touch screen on its own plays one
   if (c.mode === "training" || (TOUCH && !document.documentElement.classList.contains("kbd"))) c.players = 1;
   train.hits = train.dmg = train.best = 0; train.last = -999;
+  if (!TOUCH) { const r = $("stage-wrap").getBoundingClientRect(); if (r.top < 0 || r.bottom > innerHeight) $("stage-wrap").scrollIntoView({ block: "center", behavior: "smooth" }); }
+  // a new Arcade ladder opens with the story: Barbarik's arrow, and why your fighter answered it
+  if (c.mode === "arcade" && c.step === 0 && typeof STORY !== "undefined") {
+    const why = (id) => STORY.fighters[id] ? "<p><b>" + ROSTER[id].name + ".</b> " + STORY.fighters[id].why + "</p>" : "";
+    $("story-title").textContent = STORY.title;
+    $("story-text").innerHTML = STORY.intro.map((p) => "<p>" + p + "</p>").join("") + why(c.p1) + (c.players === 2 ? why(c.p2) : "");
+    storyPending = c; $("card-menu").hidden = true; $("card-story").hidden = false; $("story-go").focus({ preventScroll: true });
+    return;
+  }
   startMatch(c);
 });
+let storyPending = null;
+$("story-go").addEventListener("click", () => { const c = storyPending; storyPending = null; $("card-story").hidden = true; if (c) startMatch(c); });
+$("story-back").addEventListener("click", () => { storyPending = null; $("card-story").hidden = true; $("card-menu").hidden = false; });
 addEventListener("keydown", (e) => {
   if (e.code === "Enter" && state === "over" && !$("card-end").hidden && !$("continue").disabled && (document.activeElement || {}).tagName !== "BUTTON") { e.preventDefault(); $("continue").click(); }
 });
