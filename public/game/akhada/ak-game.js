@@ -14,13 +14,14 @@ const AIP = [
   { react: 22, block: 0.28, spec: 0.010, aggr: 0.55, beat: 0.25, dodge: 0.25, pause: 0.03, hell: 0.004, charge: 0.006, escape: 0.004 },
   { react: 11, block: 0.62, spec: 0.022, aggr: 0.8, beat: 0.6, dodge: 0.55, pause: 0.01, hell: 0.010, charge: 0.02, escape: 0.03 },
   // Berserk (the top level) blocks less than you might expect: at 0.9 it turtled, its guard broke, and
-  // Hard beat it 58% of the time. At 0.65 it beats Hard about 69% of the time (same-fighter matches, Fair fight)
+  // Hard beat it 58% of the time. At 0.65 it beats Hard about 61-69% of the time (same-fighter matches, Fair fight)
   { react: 4, block: 0.65, spec: 0.04, aggr: 0.97, beat: 0.95, dodge: 0.88, pause: 0, hell: 0.022, charge: 0.035, escape: 0.08 }
 ];
 const H2_HP = 0.3;
 // fair-fight damage taken, tuned from CPU-vs-CPU round-robins (Berserk, every pair both ways, 6 times):
-// every fighter wins between 39% and 61%. Re-run the round-robin after changing a move's damage
-const FAIR_TAKE = { rai: 0.96, kai: 0.92, rook: 1.02, crane: 0.93, ox: 0.83, rollback: 0.91, surya: 0.99, hima: 0.97, jogi: 1.01,
+// every fighter wins between 44% and 60% (with the throw, counters and First attack). Re-run the
+// round-robin after changing a move's damage
+const FAIR_TAKE = { rai: 0.96, kai: 0.92, rook: 1.02, crane: 0.97, ox: 0.83, rollback: 0.91, surya: 0.95, hima: 0.97, jogi: 1.01,
   meera: 0.96, ashwatthama: 0.91, jatayu: 0.92, ghatotkacha: 0.86, barbarik: 0.92 };
 // the Awakened Hell move is a last stand for everyone: below 30% HP in every mode (Training lets you try it any time)
 const canAwaken = (f) => f.train || f.hp <= f.maxHp * H2_HP;
@@ -303,20 +304,20 @@ function endMove(f) {
 function attackChain(f) { const n = f.atkN + 1; f.atkN = n; startMove(f, basicFor(f, n), "A" + n); S.swing(); }
 // combo praise, as an akhada crowd would shout it: Shabash (well done), Zabardast (tremendous),
 // Kamaal (amazing), Toofani (a storm)
-const PRAISE = [[12, "Toofani!", "#ff7ab8"], [8, "Kamaal!", "#ffb36a"], [5, "Zabardast!", "#ffd36a"], [3, "Shabash!", "#fff2c0"]];
+const PRAISE = [[13, "Toofani!", "#ff7ab8"], [9, "Kamaal!", "#ffb36a"], [6, "Zabardast!", "#ffd36a"], [4, "Shabash!", "#fff2c0"]];
 function praise(f) {
   f.praised = f.combo;
   const [, word, col] = PRAISE.find(([n]) => f.combo >= n);
   texts.push({ x: f.x, y: f.y - f.z - bodyH(f) - 22, msg: word, col, life: 70, big: true });
-  if (f.combo >= 5) S.crowd();
+  if (f.combo >= 6) S.crowd();
 }
 
 /* ---------- fighter update ---------- */
 function updateFighter(f) {
   // timers and status effects
   if (f.inv > 0) f.inv--; if (f.flash > 0) f.flash--; if (f.cancel > 0) f.cancel--; if (f.comboT > 0) f.comboT--; else { f.combo = 0; f.praised = 0; }
-  // half a second after the last hit of a combo of 3 or more, the crowd has a word for it
-  if (f.comboT === 40 && f.combo >= 3 && f.combo > (f.praised || 0)) praise(f);
+  // half a second after the last hit of a combo of 4 or more, the crowd has a word for it
+  if (f.comboT === 40 && f.combo >= 4 && f.combo > (f.praised || 0)) praise(f);
   if (f.mpFlash > 0) f.mpFlash--; if (f.stagT > 0) f.stagT--;
   // Training has no rounds to reset Jatayu's clipped wings, so they grow back after 20 seconds
   if (f.wounded && f.train && ++f.woundT > 1200) { f.wounded = false; f.woundT = 0; pop(f, "Wings restored", "#ffcf4a"); }
@@ -591,7 +592,6 @@ function startRound() {
     const y = cnt === 1 ? (stage.y0 + Y1) / 2 : lerp(stage.y0 + 8, Y1 - 6, k / (cnt - 1));
     const f = makeFighter(s.id, s.team, s.ctrl, AW / 2 + (s.team === 0 ? -80 - k * 14 : 80 + k * 14), y);
     if (s.hpK) { f.hp = f.maxHp = f.lag = Math.round(f.d.hp * s.hpK); }
-    if (match.mode === "dangal" && s.ctrl === "p0" && match.carry) { f.hp = f.lag = Math.max(1, Math.round(f.maxHp * Math.min(1, match.carry.hp + 0.35))); f.mp = match.carry.mp; }   // health carries over, plus a third back
     if (match.mode === "training") { f.train = true; f.dummy = true; f.mp = 500; }
     if (match.online) f.net = true;   // every round of an online match is driven by the exchanged inputs
     f.fair = !!match.fair;
@@ -600,6 +600,7 @@ function startRound() {
       f.dmgTake = FAIR_TAKE[f.id] || clamp(Math.pow(52 / f.d.h, 0.85), 0.72, 1);
       if (f.d.spd < 1.3) f.spdK = 1.3 / f.d.spd;
     }
+    if (match.mode === "dangal" && s.ctrl === "p0" && match.carry) { f.hp = f.lag = Math.max(1, Math.round(f.maxHp * Math.min(1, match.carry.hp + 0.35))); f.mp = match.carry.mp; }   // health carries over, plus a third back
     f.evq = []; f.hp0 = f.hp;   // a round won without losing any of this health is a Perfect
     const base = f.fair ? 1 : f.d.dmgMul || 1;
     if (s.ctrl === "cpu") { f.ai = { lvl: s.lvl, seen: new Map(), nextA: 0, blockT: 0, dodgeT: 0, idle: 0, mpK: [0.9, 1.05, 1.25][s.lvl] }; f.dmgMul = base * (f.fair ? 1 : [0.85, 1, 1.12][s.lvl]); }
@@ -677,7 +678,7 @@ function matchOver(w) {
   $("end-title").textContent = title;
   $("end-result").textContent = fighters.filter((f) => f.team === 0).map((f) => f.d.name).join(" and ") + " vs " + fighters.filter((f) => f.team === 1).map((f) => f.d.name).join(" and ") + (m.mode === "dangal" ? ", bout " + m.bout : "");
   const brag = [best > 1 ? "Best combo " + best + " hits" : "", hells ? hells + " Hell move" + (hells > 1 ? "s" : "") : ""].filter(Boolean).join(", ");
-  $("end-note").textContent = (note ? note + " " : "") + (brag ? brag + "." : "");
+  $("end-note").textContent = ((note ? note + " " : "") + (brag ? brag + "." : "")).trim();
   $("continue").textContent = next; $("continue").dataset.win = humanWon ? "1" : "0";
   $("card-menu").hidden = true; $("card-end").hidden = false; $("overlay").hidden = false;
 }
@@ -696,7 +697,7 @@ $("continue").addEventListener("click", () => {
   if (m.mode === "dangal") { Object.assign(m, { bout: 1, streak: 0, carry: null }); dangalFoe(m); }
   $("card-end").hidden = true; startMatch(m);
 });
-$("again").addEventListener("click", () => { delete $("continue").dataset.resume; delete $("continue").dataset.online; $("continue").disabled = false; $("again").textContent = "Back to select"; NETON = false; if (typeof NET !== "undefined") NET.started = false; paused = false; $("card-end").hidden = true; $("card-menu").hidden = false; state = "menu"; demo(); if (typeof netUi === "function") netUi(); const b = document.querySelector(".pad .pause-btn"); if (b) b.textContent = "Pause"; });
+$("again").addEventListener("click", () => { delete $("continue").dataset.resume; delete $("continue").dataset.online; $("continue").disabled = false; $("again").textContent = "Back to select"; NETON = false; if (typeof NET !== "undefined") NET.started = false; paused = false; $("card-end").hidden = true; $("card-menu").hidden = false; state = "menu"; buildGrids(); demo(); if (typeof netUi === "function") netUi(); const b = document.querySelector(".pad .pause-btn"); if (b) b.textContent = "Pause"; });
 
 function update() {
   tick++;
@@ -1188,7 +1189,15 @@ function chips(el, items, cur, onPick) {
    large on either side. Mouse or touch: tap a portrait (tap a side panel to choose which side
    you are picking). Keyboard: WASD or arrows move, J or Enter picks, L goes back; with two
    players on the keyboard, player 2 uses the arrows and 1. */
-const SEL = { side: 1, cur: [-1, -1], locked: [false, false] };
+const SEL = { side: 1, cur: [-1, -1], locked: [false, false], cont: true };
+// an Arcade ladder saved in this browser for the current pick(s), checked before use
+function savedLadder() {
+  const L = store.get("ladder", null);
+  if (!L || !Array.isArray(L.ladder) || !Array.isArray(L.stages) || !Number.isInteger(L.step) || L.step < 1 || L.step >= L.ladder.length) return null;
+  if (L.ladder.some((id) => !ROSTER[id]) || L.stages.some((i) => !STAGES[i]) || L.stages.length !== L.ladder.length) return null;
+  if (L.p1 !== cfg.p1 || L.players !== cfg.players || (cfg.players === 2 && L.p2 !== cfg.p2)) return null;
+  return L;
+}
 const online = () => cfg.mode === "online";
 const needsP2 = () => !online() && cfg.mode !== "dangal" && (cfg.mode !== "arcade" || cfg.players === 2);
 const twoKeys = () => cfg.players === 2 && ["versus", "team", "arcade"].includes(cfg.mode);
@@ -1224,6 +1233,9 @@ function buildGrids() {
   $("rulenote").textContent = online() ? "" : dangal ? "Dangal: one-round bouts against CPU challengers until you lose. Your health carries over with a third back each bout, and the CPU gets tougher every three bouts. Best streak: " + store.get("dangal", 0) + "." : cfg.mode === "arcade" ? "Eight fights, then the last one. The final bosses fight at full power." : cfg.fair ? "Fair fight: everyone has the same health and power, and one Hell move can only do so much. Awakened moves wait for low health." : (unlockedHidden ? "Full power: Legends and the two who joined at the end" : "Full power: Legends") + " keep their extra health and power. Awakened moves always wait for low health.";
   for (const b of document.querySelectorAll("#players [data-players]")) b.setAttribute("aria-pressed", String(+b.dataset.players === cfg.players));
   $("stagewrap").hidden = cfg.mode === "arcade" || dangal;
+  const L = cfg.mode === "arcade" && savedLadder();
+  $("ladderwrap").hidden = !L;
+  if (L) chips($("ladder"), [[true, "Continue: fight " + (L.step + 1) + " of " + L.ladder.length], [false, "New ladder"]], SEL.cont, (v) => { SEL.cont = v; buildGrids(); });
   // the grid
   const tiles = selTiles(), grid = $("grid"); grid.innerHTML = "";
   if (!needsP2()) SEL.side = 1;
@@ -1321,8 +1333,10 @@ $("start1").addEventListener("click", () => {
   if (c.p2 === "random") c.p2 = pick(roster().filter((i) => i !== c.p1 && !ROSTER[i].hidden));
   if (c.players === 2 && c.mode === "arcade" && c.p2 === c.p1) c.p2 = pick(regular().filter((i) => i !== c.p1));
   c.stage = c.stage < 0 ? Math.floor(Math.random() * STAGES.length) : c.stage;
-  c.fair = c.mode !== "arcade" && cfg.fair;
-  if (c.mode === "arcade") Object.assign(c, newLadder(c));
+  c.fair = !["arcade", "dangal"].includes(c.mode) && cfg.fair;   // the Arcade and Dangal are fought at full power
+  const L = c.mode === "arcade" && SEL.cont && savedLadder();
+  if (c.mode === "arcade") Object.assign(c, L ? { ladder: L.ladder.slice(), stages: L.stages.slice(), step: L.step } : newLadder(c));
+  if (L && c.players === 2) c.p2 = L.p2;
   if (c.mode === "dangal") { Object.assign(c, { bout: 1, streak: 0, carry: null, players: 1, foe: null }); dangalFoe(c); }
   // two players need the keyboard; a touch screen on its own plays one
   if (c.mode === "training" || (TOUCH && !document.documentElement.classList.contains("kbd"))) c.players = 1;

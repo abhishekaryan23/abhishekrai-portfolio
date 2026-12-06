@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <script>try{var t=localStorage.getItem("site-theme");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}</script>
   <title>Akhada: a 2.5D power fighter | AbhishekrAI.dev</title>
-  <meta name="description" content="Akhada: a 2.5D power fighter set across India. Twelve fighters from Indian streets and legend (and two more to unlock), NTSD-style combo specials, chakra charging and Hell move super combos. One player against a very hard CPU, two on one keyboard, or a training mode.">
+  <meta name="description" content="Akhada: a 2.5D power fighter set across India. Twelve fighters from Indian streets and legend (and two more to unlock), NTSD-style combo specials, chakra charging and Hell move super combos. An Arcade story, endless Dangal bouts, a CPU up to Berserk, two on one keyboard or a gamepad, or a training mode.">
   <link rel="canonical" href="https://abhishekrai.dev/game/akhada/">
   <meta name="author" content="Abhishek Rai">
   <meta property="og:type" content="website">
@@ -53,7 +53,7 @@
       <div>
         <nav aria-label="Breadcrumb"><ol class="crumbs"><li><a href="/">Home</a></li><li><a href="/game/">Games</a></li><li><span aria-current="page">Akhada</span></li></ol></nav>
         <h1>Akhada</h1>
-        <p>A 2.5D power fighter across India, from the Varanasi ghats to a Himalayan monastery. Street fighters, wanderers and legends of the epics, each with five specials and two Hell moves. Fight a very hard CPU, a friend on the same keyboard, or practise on a training dummy.</p>
+        <p>A 2.5D power fighter across India, from the Varanasi ghats to a Himalayan monastery. Street fighters, wanderers and legends of the epics, each with five specials and two Hell moves. Climb the Arcade ladder to Barbarik, see how long you last in a Dangal, fight a friend on the same keyboard or a gamepad, or practise on a training dummy.</p>
       </div>
       <nav class="game-tabs" aria-label="Games">
         <a href="/game/">Ghost Deploy</a>
@@ -93,6 +93,7 @@
             <div id="rulewrap"><span class="ak-label">Rules</span><div class="chips" id="rules" role="group" aria-label="Rules"></div></div>
             <div id="trainwrap" hidden><span class="ak-label">Dummy</span><div class="chips" id="dummy" role="group" aria-label="Dummy"></div><div class="chips" id="chakra" role="group" aria-label="Chakra"></div></div>
             <div id="musicwrap"><span class="ak-label">Music</span><div class="chips" id="music" role="group" aria-label="Music"></div></div>
+            <div id="ladderwrap" hidden><span class="ak-label">Ladder</span><div class="chips" id="ladder" role="group" aria-label="Arcade ladder"></div></div>
             <div id="stagewrap"><span class="ak-label">Stage</span><div class="chips" id="stages" role="group" aria-label="Stage"></div></div>
             <div id="onlinewrap" hidden>
               <span class="ak-label">Online <em class="ak-beta">beta</em></span>
@@ -150,15 +151,20 @@
         <summary>How to fight</summary>
         <ul>
           <li><b>Chakra:</b> the blue bar (500). Every special costs a share of it. It barely refills by itself: hold <b>J, K and L together</b> (Player 2: 1, 2, 3) to charge it, which leaves you open, or earn it by landing and taking hits.</li>
-          <li><b>Specials:</b> tap Defend, then a direction, then Attack or Jump.</li>
+          <li><b>Specials:</b> tap Defend, then a direction, then Attack or Jump. Or press <b>Special</b> (the touch button, or RB on a gamepad) while holding a direction, then Attack or Jump; with no direction it means forward.</li>
           <li><b>Hell moves:</b> once the bar turns gold (400), press <b>Hell</b> (<kbd>I</kbd>; Player 2 <kbd>'</kbd> or <kbd>4</kbd>; the Hell button on a touch screen). Below 30% HP with a full bar (500) the same button fires the <b>Awakened</b> Hell move instead (any time in Training): it empties the whole bar, and when it lands it takes 40% of the foe's health (20% if they block it all). The NTSD inputs work too: Defend, Forward (or Up), Jump, Attack.</li>
           <li><b>On a touch screen:</b> tap <b>Hell</b>. It lights up once you have the chakra. Keyboard and touch players have the same one-button Hell move.</li>
           <li><b>Quick moves:</b> press <b>Jump and Attack together</b> for a fast strike or shot, or <b>Attack and Defend together</b> for a shove that wins back space (good for leaving a corner). Each costs 30 chakra.</li>
+          <li><b>Throw (Dhobi Pachad):</b> press Attack and Defend together right next to someone who is blocking, standing or charging. You lift them over your head and slam them into the mitti behind you. It cannot be blocked, so it beats a player who only guards (30 chakra).</li>
+          <li><b>Counter and Punish:</b> hit someone while their move is still winding up for a Counter (more damage), or while they recover from it for a Punish. The first hit of each round earns 50 chakra.</li>
           <li><b>Vanish:</b> press Defend while running to disappear and reappear further on, untouchable for a moment (30 chakra).</li>
           <li><b>Super combos:</b> land a special, then go straight into a Hell move. During a Hell move, tap Attack when your fighter flashes for extra hits.</li>
           <li><b>Escape:</b> tap Defend while you are being hit to break free (100 chakra). With your back to the wall it takes you over your attacker. Nobody can hit you while you are down or getting up.</li>
           <li><b>Basics:</b> Attack three times for a combo. Double-tap a direction to run, then Attack or Jump. Hold Defend to block. Move up and down to step out of a shot's path.</li>
           <li><b>On a touch screen:</b> the same sequences as the keyboard: tap Defend, push the stick, then tap Attack or Jump. The sequence you are entering shows above your fighter. Hold Charge to fill chakra.</li>
+          <li><b>Arcade:</b> Barbarik's arrow has called every fighter to Varanasi. Win eight fights, then face him. Every fighter has their own reason for coming and their own ending, and clearing the ladder puts a star on their portrait. A ladder you leave halfway can be continued.</li>
+          <li><b>Dangal:</b> one-round bouts against CPU challengers, one after another, until you lose. Your health carries over with a third back each bout, and the CPU gets tougher every three bouts (Normal, Hard, then Berserk).</li>
+          <li><b>Gamepad:</b> X attack, A jump, B defend, Y Hell, RB Special, either trigger to charge, Start to pause. A second pad plays Player 2. Pads work on the menus too.</li>
           <li><b>Online (beta):</b> one of you creates a room and sends the code; the other joins with it. A fast, steady connection works best.</li>
         </ul>
       </details>

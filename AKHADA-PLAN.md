@@ -11,8 +11,11 @@ Live at /game/akhada/. 14 fighters (12 + Ghatotkacha and Barbarik, hidden until 
 (4th non-knockdown hit knocks down), Escape (Defend while hit, 100 chakra), no hits on down/getup, corner
 push-back, ground-only earth/floor attacks, juggle height cap, control-effect immunity, Fair fight
 (500 HP for all, Hell damage cap 150/190, a tuned damage-taken factor per fighter). CPU-vs-CPU round-robin
-under Fair fight (Very hard, every pair both ways, 6 times, December 2026): every fighter wins between 39% and
-61%. Arcade is 9 fights: regular fighters, then Ashwatthama, Jatayu and Ghatotkacha, then Barbarik.
+under Fair fight (Berserk, every pair both ways, 6 times, December 2026): every fighter wins between 44% and
+60% after the throw, counters and First attack were added. CPU levels: Normal, Hard, Berserk. Arcade is 9
+fights with a story (ak-story.js, "Barbarik's Arrow"): regular fighters, then Ashwatthama, Jatayu and
+Ghatotkacha, then Barbarik. Dangal: endless one-round bouts, health carried over, CPU level rising every
+three bouts.
 Fixes and the ranked list of improvements: AKHADA-FIX-PLAN.md. The sections below are the original plan.
 
 ## Modes

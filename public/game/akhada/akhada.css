@@ -133,6 +133,7 @@
 .pad button.ak-sp { border-color: #c38bff; color: #8a4fd0; font-weight: 600; }
 .stage-wrap.fs .pad button.ak-sp { color: #d8b4ff; }
 .ak-tile.medal { box-shadow: inset 0 -3px 0 #ffd36a; }
-.ak-tile.medal:not(.cur1)::after { content: "★"; position: absolute; top: -2px; left: 1px; font-size: 10px; color: #ffd36a; text-shadow: 0 0 3px #000; pointer-events: none; }
+.ak-tile.medal:not(.cur1)::after { content: "★"; position: absolute; bottom: -1px; right: 2px; font-size: 11px; line-height: 1; color: #ffd36a; text-shadow: 0 0 3px #000, 0 0 2px #000; pointer-events: none; }
+.ak-tile.cur1.medal::after { content: "1P ★"; }
 .ak-story { max-width: 560px; }
 .ak-story p { font-size: 0.92rem; line-height: 1.5; }

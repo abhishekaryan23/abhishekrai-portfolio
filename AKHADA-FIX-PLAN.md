@@ -161,4 +161,28 @@ both ways, 6 times). Very hard now beats Hard about 69% of the time in same-figh
 needed usage credits, so the review ran on Opus. Its one must-fix (Exit and Pause landing on the
 attack buttons when an iPhone is held upright and the stage is turned sideways) is fixed, along with
 its should-fixes: Team mode's two-row HUD, room for "Resume", and the Total Rollback damage after K.O.
-None of the improvements in Part 2 are built yet; they wait for your choice.
+The "Very hard" level has since been renamed **Berserk**.
+
+### Second round: "make it super fun"
+
+Built on the same branch after the first review:
+
+- **Arcade story**, "Barbarik's Arrow" (`ak-story.js`): a story card when a ladder starts, each
+  challenger's line before their fight (any button skips), and every fighter's own ending.
+- **Fight feel:** hit stop scaled to the blow; Counter (+20%) and Punish (+10%) on the opening hit of
+  a combo; First attack (+50 chakra); crowd praise for combos of 4 or more (Shabash, Zabardast,
+  Kamaal, Toofani); Perfect; a drum thump on knockdowns.
+- **Sound:** temple bell at "Fight!", a conch for Hell moves, crowd roar. Rounds are called in
+  romanised Hindi (Pehla daur, Aakhri daur).
+- **Dhobi Pachad**, a kushti throw: Attack + Defend next to a blocking, standing or charging foe.
+  Unblockable, 42 damage (Bhola 55). The CPU uses it on turtles.
+- **Hell readability:** gold sparks and the HELL tag for every fighter with a Hell move ready.
+- **Controls:** gamepads for both players (menus too); a touch Special button; the Special bit in
+  online play (NBIT 4096).
+- **Arcade progress:** the ladder is saved and can be continued; clearing it puts a star on the
+  fighter's portrait.
+- **Dangal mode:** endless one-round bouts, health carried over plus 35%, CPU level rising every three
+  bouts, best streak saved.
+
+Fair fight round-robin after these changes (Berserk, every pair both ways, 6 times): every fighter wins
+44–60% (Cheel 0.93 → 0.97, Surya 0.99 → 0.95). Berserk beats Hard about 61% of the time.

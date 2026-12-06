@@ -347,8 +347,9 @@ function hurt(t, dmg, o) {
   }
   if (t.dmgTake) k *= t.dmgTake; if (t.buff.iron) k *= 0.75; if (t.buff.grow) k *= 0.8;
   // Counter: hit someone while their move is still winding up (+20%). Punish: while it is still
-  // recovering after the hit (+10%). Hell moves, armoured moves and blocks never count
-  const tm = t.st === "move" && t.mv && !t.mv.hell && !t.mv.armor && !t.buff.iron && !t.buff.vow && src && src !== t ? t.mv : null;
+  // recovering after the hit (+10%). Hell moves and armoured moves never count
+  // (only the opening hit of a combo, and never against a plain jab)
+  const tm = t.st === "move" && t.mv && !t.mv.hell && !t.mv.armor && !t.buff.iron && !t.buff.vow && src && src !== t && chain === 0 && t.code !== "A0" ? t.mv : null;
   const counter = tm && t.t < (tm.hit ? tm.hit.from : Math.min(10, tm.len / 2)), punish = tm && !counter && tm.hit && t.t > tm.hit.to;
   if (counter) k *= 1.2; else if (punish) k *= 1.1;
   dmg = Math.max(1, Math.round(dmg * k));
