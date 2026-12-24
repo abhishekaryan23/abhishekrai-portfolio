@@ -7,7 +7,7 @@
 .arcade-head h1 { font-size: clamp(1.9rem, 3.6vw, 2.8rem); }
 .arcade-head p { margin: 6px 0 0; color: var(--ink2); max-width: 62ch; }
 
-.game-tabs { display: flex; gap: 6px; padding: 4px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.game-tabs { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
 .game-tabs a { padding: 6px 12px; border-radius: 4px; text-decoration: none; color: var(--ink2); font-size: 0.92rem; font-weight: 500; }
 .game-tabs a[aria-current="page"] { background: var(--accent); color: var(--accent-ink); }
 
