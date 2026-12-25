@@ -31,15 +31,16 @@
   if (!window.DecompressionStream) return stop("This browser is too old for the demo. Please use a current Chrome or Edge.");
   if (!document.createElement("canvas").getContext("webgl2")) return stop("This browser cannot show 3D pictures. Please try Chrome or Edge with graphics acceleration switched on.");
   try {
-    // Everything is asked for at once. The game is the smallest file and starts first; it builds the city while its figures and voices arrive.
-    var info = await fetch("/game/patali/data/game.json", { cache: "no-cache" }).then(ok).then(function (r) { return r.json(); }), parts = {}, net = window.__net = { got: 0, size: 0 };
+    // The game is the smallest file and has the line to itself; while it builds the city, its figures and voices arrive side by side.
+    var info = await fetch("/game/patali/data/game.json", { cache: "no-cache" }).then(ok).then(function (r) { return r.json(); }), parts = {}, first, alone = new Promise(function (go) { first = go; }), net = window.__net = { got: 0, size: 0 };
     Object.keys(info).forEach(function (name) {
       if (name !== "game") net.size += info[name][1];
       parts[name] = (async function () {
+        if (name !== "game") await alone;
         var r = ok(await fetch("/game/patali/data/" + info[name][0], { priority: name === "game" ? "high" : "auto" })).body.getReader(), out = [], n = 0;
         for (;;) {
           var c = await r.read();
-          if (c.done) break;
+          if (c.done) { if (name === "game") first(); break; }
           out.push(c.value); n += c.value.length;
           if (name === "game") bar.style.transform = "scaleX(" + Math.min(1, n / info.game[1]) + ")"; else net.got += c.value.length;
         }
