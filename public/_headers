@@ -22,3 +22,5 @@
 # Echoes from Patali: the packed game. The file names change with every version, so they may be kept for good.
 /game/patali/data/*.bin
   Cache-Control: public, max-age=31536000, immutable
+/game/patali/data/*.js
+  Cache-Control: public, max-age=31536000, immutable
