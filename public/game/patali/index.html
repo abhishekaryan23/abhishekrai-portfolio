@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script>try{var t=localStorage.getItem("site-theme");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}</script>
+  <title>Echoes from Patali: a playable demo | AbhishekrAI.dev</title>
+  <meta name="description" content="Echoes from Patali: a playable demo of a 3D action game set in ancient Pataliputra. One man, one black arm, and an army of bronze that fights like him. Free in the browser.">
+  <link rel="canonical" href="https://abhishekrai.dev/game/patali/">
+  <meta name="author" content="Abhishek Rai">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="AbhishekrAI.dev">
+  <meta property="og:title" content="Echoes from Patali: a playable demo">
+  <meta property="og:description" content="A 3D action game set in ancient Pataliputra. Tear the weapon off a bronze guard and your arm becomes it. Free in a desktop browser.">
+  <meta property="og:url" content="https://abhishekrai.dev/game/patali/">
+  <meta property="og:image" content="https://abhishekrai.dev/game/patali/og.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Vasu walks towards the lit city gate at night, with the title Echoes from Patali">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#a8186a">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "VideoGame",
+      "@id": "https://abhishekrai.dev/game/patali/#game",
+      "name": "Echoes from Patali",
+      "url": "https://abhishekrai.dev/game/patali/",
+      "description": "A 3D action game set in ancient Pataliputra. Tear the weapon off a bronze guard and your arm becomes it. Free in a desktop browser.",
+      "genre": [
+        "Action"
+      ],
+      "gamePlatform": "Web browser",
+      "playMode": "SinglePlayer",
+      "isAccessibleForFree": true,
+      "author": {
+        "@type": "Person",
+        "@id": "https://abhishekrai.dev/#person",
+        "name": "Abhishek Rai",
+        "url": "https://abhishekrai.dev/"
+      }
+    },
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Home",
+          "item": "https://abhishekrai.dev/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Games",
+          "item": "https://abhishekrai.dev/game/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "Echoes from Patali",
+          "item": "https://abhishekrai.dev/game/patali/"
+        }
+      ]
+    }
+  ]
+}
+  </script>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg viewBox='0 0 100 100' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M50 6L92 48L50 90L8 48Z' fill='none' stroke='%23a8186a' stroke-width='9'/%3E%3Cpath d='M50 30L68 48L50 66L32 48Z' fill='%23a8186a'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;1,6..72,500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/site.css?v=4">
+  <link rel="stylesheet" href="/game/style.css?v=24">
+  <link rel="stylesheet" href="/game/patali/patali.css?v=1">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap">
+    <a class="brand" href="/" aria-label="AbhishekrAI.dev, home">
+      <svg viewBox="0 0 100 100" aria-hidden="true"><path d="M50 6L92 48L50 90L8 48Z" fill="none" stroke="currentColor" stroke-width="9"/><path d="M50 30L68 48L50 66L32 48Z" fill="currentColor"/></svg>
+      <span class="wordmark">Abhishekr<b>AI</b><i>.dev</i></span>
+    </a>
+    <button class="icon-btn menu-btn" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
+    <nav class="nav" id="nav" aria-label="Main">
+      <a href="/#work">Work</a>
+      <a href="/learn/">Learn</a>
+      <a href="/#projects">Projects</a>
+      <a href="/game/" aria-current="page">Games</a>
+      <a href="/#contact">Contact</a>
+      <button class="icon-btn" type="button" id="theme-btn" aria-label="Switch colour theme">Dark</button>
+    </nav>
+  </div>
+</header>
+
+<main class="arcade" id="main">
+  <div class="wrap">
+    <div class="arcade-head">
+      <div>
+        <nav aria-label="Breadcrumb"><ol class="crumbs"><li><a href="/">Home</a></li><li><a href="/game/">Games</a></li><li><span aria-current="page">Echoes from Patali</span></li></ol></nav>
+        <h1>Echoes from Patali</h1>
+        <p>A playable demo of a 3D action game set in ancient Pataliputra, the city that is now Patna. One fight, one story, two endings.</p>
+      </div>
+      <nav class="game-tabs" aria-label="Games">
+        <a href="/game/">Ghost Deploy</a>
+        <a href="/game/street/">Rollback Street</a>
+        <a href="/game/akhada/">Akhada</a>
+        <a href="/game/city/">Rollback City</a>
+        <a href="/game/patali/" aria-current="page">Echoes from Patali</a>
+      </nav>
+    </div>
+
+    <figure class="pt-hero">
+      <img src="/game/patali/hero.jpg" width="1600" height="900" alt="Vasu, one arm turned to black bronze, faces three bronze guards on the timber road to the city gate at night">
+      <figcaption class="pt-play"><a class="btn" id="play" href="/game/patali/play">Play the demo</a><span>Turn the sound on. The game is a 21 MB download.</span></figcaption>
+    </figure>
+    <p class="pt-phone" id="phone" hidden>This demo needs a computer with a keyboard and a mouse. Send yourself the link and open it there.</p>
+
+    <div class="pt-story">
+      <div>
+        <h2>The story</h2>
+        <p>They say a boy drew this city in the sand with a staff, for a girl named Patali. A teacher who crossed the river here said what would end it: fire, water, or friends who turn on each other.</p>
+        <p>Under the city, Rudraka found an old king’s bronze guards. They could march, but not fight, so his friend Vasu taught them every stroke he had. Then they were sent against people Vasu loved, and Rudraka took the arm that taught them.</p>
+        <p>Something in the bronze still knew Vasu’s hand. Now what he tears off them, his arm becomes.</p>
+      </div>
+      <div>
+        <h2>Controls</h2>
+        <ul class="pt-keys">
+          <li><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span> run, and the mouse to look</li>
+          <li><span><kbd>Click</kbd></span> strike; hold and let go for a heavy blow</li>
+          <li><span><kbd>E</kbd></span> just before a blow lands: catch it, then again to tear the weapon off</li>
+          <li><span><kbd>Right click</kbd></span> throw what your arm has become</li>
+          <li><span><kbd>Shift</kbd></span> tap to step aside, hold to roll</li>
+          <li><span><kbd>Space</kbd></span> jump, or skip the story</li>
+          <li><span><kbd>Esc</kbd></span> pause</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="pt-shots">
+      <img src="/game/patali/sand.jpg" width="960" height="540" loading="lazy" alt="The plan of the city, its rivers and gates glowing in the sand">
+      <img src="/game/patali/drill.jpg" width="960" height="540" loading="lazy" alt="Vasu shows a staff stroke while a rank of bronze guards copies him">
+      <img src="/game/patali/kanva.jpg" width="960" height="540" loading="lazy" alt="Kanva stands alone in the gate as a bronze guard comes towards him">
+    </div>
+
+    <div class="pt-notes">
+      <h2>What is old and what is new</h2>
+      <p>The city drawn with a staff comes from the Kathasaritsagara. The three dangers are foretold in the Mahaparinibbana Sutta. The machine guards come from a later Pali work, the Lokapannatti. Vasu, Rudraka and Kanva are invented.</p>
+      <p>Works best in Chrome or Edge on a computer with a good graphics chip. If it runs slowly, close other tabs.</p>
+    </div>
+  </div>
+</main>
+
+<footer class="site-foot">
+  <div class="wrap">
+    <div>© 2026 Abhishek Rai · AbhishekrAI.dev</div>
+    <nav aria-label="Footer">
+      <a href="/">Home</a>
+      <a href="/learn/">Learn</a>
+      <a href="/learn/devops/">DevOps course</a>
+      <a href="/learn/vcf-automation/">VCF Automation course</a>
+      <a href="/game/">Ghost Deploy</a>
+      <a href="/game/street/">Rollback Street</a>
+      <a href="/game/akhada/">Akhada</a>
+      <a href="/game/city/">Rollback City</a>
+      <a href="/game/patali/">Echoes from Patali</a>
+      <a href="https://www.linkedin.com/in/abhishek-rai-043a55166/" target="_blank" rel="noopener me">LinkedIn</a>
+      <a href="https://github.com/abhishekaryan23" target="_blank" rel="noopener me">GitHub</a>
+      <a href="mailto:abhishek@abhishekrai.dev">Email</a>
+    </nav>
+  </div>
+</footer>
+
+<script src="/assets/nav.js" defer></script>
+<script>if(!matchMedia("(any-pointer:fine)").matches){document.getElementById("phone").hidden=false;document.getElementById("play").hidden=true}</script>
+</body>
+</html>

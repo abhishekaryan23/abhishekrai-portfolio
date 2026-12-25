@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="robots" content="noindex">
+  <title>Echoes from Patali: playable demo</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg viewBox='0 0 100 100' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M50 6L92 48L50 90L8 48Z' fill='none' stroke='%23a8186a' stroke-width='9'/%3E%3Cpath d='M50 30L68 48L50 66L32 48Z' fill='%23a8186a'/%3E%3C/svg%3E">
+  <link rel="canonical" href="https://abhishekrai.dev/game/patali/">
+  <style>
+    html, body { margin: 0; height: 100%; background: #120a0c; overflow: hidden; overscroll-behavior: none; }
+    canvas { display: block; }
+    #get { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; justify-content: center; padding: 0 clamp(24px, 7vw, 112px); background: #120a0c; color: #efe4d2; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+    #get h1 { margin: 0; font: 400 clamp(34px, 5.4vw, 64px)/1.05 "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif; }
+    #get p { margin: 14px 0 0; color: #d8b98a; max-width: 46ch; }
+    #get a { color: #f0a64b; }
+    #get .bar { width: min(100%, 430px); height: 1px; margin-top: 32px; background: rgba(216, 185, 138, .24); }
+    #get .bar i { display: block; height: 1px; background: #f0a64b; transform-origin: 0 50%; transform: scaleX(0); }
+  </style>
+</head>
+<body>
+<div id="get"><h1>Echoes from Patali</h1><p id="msg" role="status">Getting the game</p><div class="bar"><i id="bar"></i></div></div>
+<noscript>This game needs JavaScript.</noscript>
+<script>
+// Fetches the packed game in parts (see tools/web_pack.mjs in the game's own project), unpacks it and starts it.
+(async function () {
+  var msg = document.getElementById("msg"), bar = document.getElementById("bar");
+  function stop(text) { document.querySelector("#get .bar").hidden = true; msg.innerHTML = text + ' <a href="/game/patali/">Back to the page</a>'; }
+  if (!matchMedia("(any-pointer:fine)").matches) return stop("This demo needs a computer with a keyboard and a mouse.");
+  if (!window.DecompressionStream) return stop("This browser is too old for the demo. Please use a current Chrome or Edge.");
+  if (!document.createElement("canvas").getContext("webgl2")) return stop("This browser cannot show 3D pictures. Please try Chrome or Edge with graphics acceleration switched on.");
+  try {
+    var info = await fetch("/game/patali/data/game.json", { cache: "no-cache" }).then(ok).then(function (r) { return r.json(); }), got = 0;
+    var parts = await Promise.all(info.parts.map(async function (name) {
+      var r = ok(await fetch("/game/patali/data/" + name)).body.getReader(), out = [];
+      for (;;) {
+        var c = await r.read();
+        if (c.done) return new Blob(out);
+        out.push(c.value); got += c.value.length;
+        bar.style.transform = "scaleX(" + Math.min(1, got / info.size) + ")";
+        msg.textContent = "Getting the game: " + Math.round(got / 1e6) + " of " + Math.round(info.size / 1e6) + " MB";
+      }
+    }));
+    if (got !== info.size) throw new Error("incomplete download");
+    msg.textContent = "Unpacking";
+    var code = await new Response(new Blob(parts).stream().pipeThrough(new DecompressionStream("gzip"))).text();
+    // The game then reads its pictures through plain image elements, which the site's security rules allow.
+    window.createImageBitmap = undefined;
+    var s = document.createElement("script"); s.textContent = code; document.body.appendChild(s);
+    document.getElementById("get").remove();
+  } catch (e) { console.error(e); stop("The game could not be loaded. Check your connection and try again."); }
+  function ok(r) { if (!r.ok) throw new Error(r.status + " " + r.url); return r; }
+})();
+</script>
+</body>
+</html>
