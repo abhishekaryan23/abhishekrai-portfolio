@@ -23,32 +23,34 @@
 <div id="get"><h1>Echoes from Patali</h1><p id="msg" role="status">Getting the game</p><div class="bar"><i id="bar"></i></div></div>
 <noscript>This game needs JavaScript.</noscript>
 <script>
-// Fetches the packed game in parts (see tools/web_pack.mjs in the game's own project), unpacks it and starts it.
+// Fetches the game (made by tools/web_pack.mjs in the game's own project) and starts it.
 (async function () {
   var msg = document.getElementById("msg"), bar = document.getElementById("bar");
-  function stop(text) { document.querySelector("#get .bar").hidden = true; msg.innerHTML = text + ' <a href="/game/patali/">Back to the page</a>'; }
+  function stop(text) { bar.parentNode.hidden = true; msg.innerHTML = text + ' <a href="/game/patali/">Back to the page</a>'; }
   if (!matchMedia("(any-pointer:fine)").matches) return stop("This demo needs a computer with a keyboard and a mouse.");
   if (!window.DecompressionStream) return stop("This browser is too old for the demo. Please use a current Chrome or Edge.");
   if (!document.createElement("canvas").getContext("webgl2")) return stop("This browser cannot show 3D pictures. Please try Chrome or Edge with graphics acceleration switched on.");
   try {
-    var info = await fetch("/game/patali/data/game.json", { cache: "no-cache" }).then(ok).then(function (r) { return r.json(); }), got = 0;
-    var parts = await Promise.all(info.parts.map(async function (name) {
-      var r = ok(await fetch("/game/patali/data/" + name)).body.getReader(), out = [];
-      for (;;) {
-        var c = await r.read();
-        if (c.done) return new Blob(out);
-        out.push(c.value); got += c.value.length;
-        bar.style.transform = "scaleX(" + Math.min(1, got / info.size) + ")";
-        msg.textContent = "Getting the game: " + Math.round(got / 1e6) + " of " + Math.round(info.size / 1e6) + " MB";
-      }
-    }));
-    if (got !== info.size) throw new Error("incomplete download");
-    msg.textContent = "Unpacking";
-    var code = await new Response(new Blob(parts).stream().pipeThrough(new DecompressionStream("gzip"))).text();
-    // The game then reads its pictures through plain image elements, which the site's security rules allow.
-    window.createImageBitmap = undefined;
-    var s = document.createElement("script"); s.textContent = code; document.body.appendChild(s);
-    document.getElementById("get").remove();
+    // Everything is asked for at once. The game is the smallest file and starts first; it builds the city while its figures and voices arrive.
+    var info = await fetch("/game/patali/data/game.json", { cache: "no-cache" }).then(ok).then(function (r) { return r.json(); }), parts = {}, net = window.__net = { got: 0, size: 0 };
+    Object.keys(info).forEach(function (name) {
+      if (name !== "game") net.size += info[name][1];
+      parts[name] = (async function () {
+        var r = ok(await fetch("/game/patali/data/" + info[name][0], { priority: name === "game" ? "high" : "auto" })).body.getReader(), out = [], n = 0;
+        for (;;) {
+          var c = await r.read();
+          if (c.done) break;
+          out.push(c.value); n += c.value.length;
+          if (name === "game") bar.style.transform = "scaleX(" + Math.min(1, n / info.game[1]) + ")"; else net.got += c.value.length;
+        }
+        if (n !== info[name][1]) throw new Error("incomplete download: " + name);
+        return new Uint8Array(await new Blob(out).arrayBuffer());
+      })();
+      parts[name].catch(function (e) { console.error(e); if (name !== "voices") { document.body.appendChild(document.getElementById("get") || get); stop("The game could not be loaded. Check your connection and try again."); } });
+    });
+    window.__part = function (name) { return parts[name]; };
+    var get = document.getElementById("get"), s = document.createElement("script");
+    s.textContent = new TextDecoder().decode(await parts.game); get.remove(); document.body.appendChild(s);
   } catch (e) { console.error(e); stop("The game could not be loaded. Check your connection and try again."); }
   function ok(r) { if (!r.ok) throw new Error(r.status + " " + r.url); return r; }
 })();
