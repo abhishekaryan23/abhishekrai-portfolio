@@ -57,7 +57,7 @@
         "mainEntity": {
           "@id": "https://abhishekrai.dev/#person"
         },
-        "dateModified": "2026-10-20",
+        "dateModified": "2026-12-29",
         "inLanguage": "en"
       },
       {
@@ -282,6 +282,22 @@
             "@type": "ListItem",
             "position": 3,
             "item": {
+              "@type": "WebApplication",
+              "name": "Indic Live",
+              "url": "https://abhishekrai.dev/indic-live/",
+              "applicationCategory": "UtilitiesApplication",
+              "operatingSystem": "Any (web browser)",
+              "isAccessibleForFree": true,
+              "description": "A voice translator that runs inside the browser: speak in one of 11 Indian languages and hear Hindi or English. Speech recognition, translation and text-to-speech run on the device through WebAssembly.",
+              "author": {
+                "@id": "https://abhishekrai.dev/#person"
+              }
+            }
+          },
+          {
+            "@type": "ListItem",
+            "position": 4,
+            "item": {
               "@type": "SoftwareApplication",
               "name": "SteerVox",
               "applicationCategory": "ProductivityApplication",
@@ -295,7 +311,7 @@
           },
           {
             "@type": "ListItem",
-            "position": 4,
+            "position": 5,
             "item": {
               "@type": "SoftwareApplication",
               "name": "SmartScissor",
@@ -309,7 +325,7 @@
           },
           {
             "@type": "ListItem",
-            "position": 5,
+            "position": 6,
             "item": {
               "@type": "WebSite",
               "name": "Onived",
@@ -322,7 +338,7 @@
           },
           {
             "@type": "ListItem",
-            "position": 6,
+            "position": 7,
             "item": {
               "@type": "SoftwareSourceCode",
               "name": "Local AIOps incident commander",
@@ -356,7 +372,7 @@
       <a href="#learn">Learn</a>
       <a href="#projects">Projects</a>
       <a href="#contact">Contact</a>
-      <a class="play" href="/game/" title="Five games: Ghost Deploy, a daily puzzle race, Rollback Street, a side-scrolling brawler, Akhada, a 2.5D power fighter, Rollback City, an open-world brawler, and Echoes from Patali, a 3D action demo set in ancient Pataliputra"><svg class="pad" viewBox="0 0 18 12" width="24" height="16" aria-hidden="true" shape-rendering="crispEdges"><path class="pad-body" d="M2 1h14v1h1v8h-5v1h-1v1h-1v-1h-2v1h-1v-1h-1v-1H1V2h1z"/><path class="pad-dpad" d="M4 3h2v2h2v2H6v2H4V7H2V5h2z"/><rect class="pad-a" x="13" y="4" width="2" height="2"/><rect class="pad-b" x="11" y="6" width="2" height="2"/></svg><span>Games</span></a>
+      <a class="play" href="#play" title="Try them in your browser: Indic Live, a voice translator for Indian languages, and five games"><svg class="pad" viewBox="0 0 18 12" width="24" height="16" aria-hidden="true" shape-rendering="crispEdges"><path class="pad-body" d="M2 1h14v1h1v8h-5v1h-1v1h-1v-1h-2v1h-1v-1h-1v-1H1V2h1z"/><path class="pad-dpad" d="M4 3h2v2h2v2H6v2H4V7H2V5h2z"/><rect class="pad-a" x="13" y="4" width="2" height="2"/><rect class="pad-b" x="11" y="6" width="2" height="2"/></svg><span>Apps and games</span></a>
       <button class="icon-btn" type="button" id="theme-btn" aria-label="Switch colour theme">Dark</button>
     </nav>
   </div>
@@ -585,8 +601,12 @@
         <article id="proj-indic-live" class="proj wide reveal-up">
           <div class="kind">Voice · Browser · WebAssembly · On-device</div>
           <h3>Indic Live</h3>
-          <p>Live Indian-language to Hindi and English voice translator that runs entirely in your browser with zero backend. Supports 11 Indian languages plus auto-detect, with a History tab saving both your original voice recording and the translated audio.</p>
-          <div class="links"><a href="/indic-live/">Open Indic Live</a></div>
+          <p>A voice translator that runs inside your browser. Speak in one of 11 Indian languages, or let it detect which one, and hear the translation in Hindi or English. Your voice is processed on your device, not sent to a server.</p>
+          <dl class="proj-facts">
+            <dt>How it works</dt><dd>Speech recognition, translation and text-to-speech run in the page through WebAssembly, with Chrome's built-in translator used where it is available. The models download on first use, 300 to 400 MB for the first translation, and are then kept in the browser. A History tab holds the original recording next to the translated audio.</dd>
+            <dt>Built with</dt><dd>JavaScript, WebAssembly, ONNX Runtime, TinyASR, IndicTrans2, MMS-TTS</dd>
+          </dl>
+          <div class="links"><a href="/indic-live/">Try Indic Live</a></div>
         </article>
         <article id="proj-steervox" class="proj wide reveal-up">
           <div class="kind">Voice · macOS · Apple Silicon</div>
@@ -618,6 +638,54 @@
           <h3>Onived</h3>
           <p>Plain-language explanations of CVEs, written for developers rather than security specialists.</p>
           <div class="links"><a href="https://onived.org" target="_blank" rel="noopener">onived.org</a></div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= APPS AND GAMES ================= -->
+  <section id="play">
+    <div class="wrap">
+      <div class="sec-head reveal-up">
+        <h2>Apps and games</h2>
+        <p>Things I built that you can try right now, in your browser. Free, with nothing to install and no sign-up.</p>
+      </div>
+      <div class="projects">
+        <article class="proj reveal-up">
+          <div class="kind">Voice translator · works best on a laptop</div>
+          <h3>Indic Live</h3>
+          <p>Speak in Tamil, Bengali, Marathi or eight other Indian languages and hear it in Hindi or English. The first translation downloads 300 to 400 MB, so use Wi-Fi.</p>
+          <div class="links"><a href="/indic-live/">Try Indic Live</a></div>
+        </article>
+        <article class="proj reveal-up">
+          <div class="kind">Game · daily puzzle race</div>
+          <h3>Ghost Deploy</h3>
+          <p>Get your build past the firewalls to production in under a minute, racing a replay of the fastest run. A new map every day.</p>
+          <div class="links"><a href="/game/">Play Ghost Deploy</a></div>
+        </article>
+        <article class="proj reveal-up">
+          <div class="kind">Game · one or two players</div>
+          <h3>Rollback Street</h3>
+          <p>A side-scrolling beat 'em up with four stages, four bosses, combos and specials.</p>
+          <div class="links"><a href="/game/street/">Play Rollback Street</a></div>
+        </article>
+        <article class="proj reveal-up">
+          <div class="kind">Game · one or two players</div>
+          <h3>Akhada</h3>
+          <p>A 2.5D power fighter set across India, with fighters from its streets and epics.</p>
+          <div class="links"><a href="/game/akhada/">Play Akhada</a></div>
+        </article>
+        <article class="proj reveal-up">
+          <div class="kind">Game · one or two players</div>
+          <h3>Rollback City</h3>
+          <p>An open-world brawler set in Bunderpur, an invented Indian port city, with three acts of story missions.</p>
+          <div class="links"><a href="/game/city/">Play Rollback City</a></div>
+        </article>
+        <article class="proj reveal-up">
+          <div class="kind">Game demo · desktop, keyboard and mouse</div>
+          <h3>Echoes from Patali</h3>
+          <p>A playable demo of a 3D action game set in ancient Pataliputra, with two endings.</p>
+          <div class="links"><a href="/game/patali/">Play the demo</a></div>
         </article>
       </div>
     </div>
@@ -828,6 +896,7 @@
       <a href="/learn/devops/">DevOps course</a>
       <a href="/learn/vcf-automation/">VCF Automation course</a>
       <a href="https://abhishekaryan23.github.io/LLM-Learner/" target="_blank" rel="noopener">LLM course</a>
+      <a href="/indic-live/">Indic Live</a>
       <a href="/game/">Ghost Deploy</a>
       <a href="/game/street/">Rollback Street</a>
       <a href="/game/akhada/">Akhada</a>
