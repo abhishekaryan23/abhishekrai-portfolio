@@ -399,8 +399,52 @@ els.tabTranslate.addEventListener("click", () => setTab("translate"));
 els.tabHistory.addEventListener("click", () => setTab("history"));
 els.talkBtn.addEventListener("click", toggleMic);
 
+const STORAGE_SRC_KEY = "indic-live:srcLang";
+const STORAGE_TGT_KEY = "indic-live:tgtLang";
+const DEFAULT_SRC_LANG = "ta";
+const DEFAULT_TGT_LANG = "hi";
+
+function readStoredLang(key) {
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredLang(key, value) {
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    // Ignore storage quota / privacy mode errors.
+  }
+}
+
+function isValidSrcOption(value) {
+  return Boolean(value && Array.from(els.srcLang.options).some((opt) => opt.value === value));
+}
+
+function syncLangLabel() {
+  if (!els.liveLangLabel) return;
+  els.liveLangLabel.textContent =
+    els.srcLang.value === "auto"
+      ? "Auto-detect"
+      : formatPairLabel(els.srcLang.value, state.tgtLang);
+}
+
+function restoreSavedLanguages() {
+  const savedSrc = readStoredLang(STORAGE_SRC_KEY);
+  els.srcLang.value = isValidSrcOption(savedSrc) ? savedSrc : DEFAULT_SRC_LANG;
+  const savedTgt = readStoredLang(STORAGE_TGT_KEY);
+  state.tgtLang = savedTgt === "en" || savedTgt === "hi" ? savedTgt : DEFAULT_TGT_LANG;
+  els.segBtns.forEach((btn) => btn.classList.toggle("active", btn.dataset.tgt === state.tgtLang));
+  syncLangLabel();
+}
+
 els.srcLang.addEventListener("change", () => {
   const val = els.srcLang.value;
+  writeStoredLang(STORAGE_SRC_KEY, val);
+  syncLangLabel();
   if (state.asrReady && val !== "auto") {
     asrWorker.postMessage({ type: "preload_pack", lang: val });
   }
@@ -409,9 +453,13 @@ els.srcLang.addEventListener("change", () => {
 els.segBtns.forEach((btn) => {
   btn.addEventListener("click", () => {
     state.tgtLang = btn.dataset.tgt;
+    writeStoredLang(STORAGE_TGT_KEY, state.tgtLang);
     els.segBtns.forEach((b) => b.classList.toggle("active", b === btn));
+    syncLangLabel();
   });
 });
+
+restoreSavedLanguages();
 
 els.stopAudioBtn?.addEventListener("click", () => {
   player.interrupt();
