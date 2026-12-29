@@ -1,0 +1,395 @@
+import { PcmCapture, VoicePlayer } from "./audio_capture.js";
+import { trimAndEncodeTurnWav } from "./wav_utils.js";
+
+const els = {
+  connPill: document.getElementById("conn-pill"),
+  tabTranslate: document.getElementById("tab-translate"),
+  tabHistory: document.getElementById("tab-history"),
+  panelTranslate: document.getElementById("panel-translate"),
+  panelHistory: document.getElementById("panel-history"),
+  historyCount: document.getElementById("history-count"),
+  srcLang: document.getElementById("src-lang"),
+  talkBtn: document.getElementById("talk-btn"),
+  talkLabel: document.getElementById("talk-label"),
+  meterFill: document.getElementById("meter-fill"),
+  errorBox: document.getElementById("error-box"),
+  liveLangLabel: document.getElementById("live-lang-label"),
+  audioState: document.getElementById("audio-state"),
+  stopAudioBtn: document.getElementById("stop-audio-btn"),
+  replayBtn: document.getElementById("replay-btn"),
+  progressWrap: document.getElementById("progress-wrap"),
+  progressLabel: document.getElementById("progress-label"),
+  progressPct: document.getElementById("progress-pct"),
+  progressFill: document.getElementById("progress-fill"),
+  liveSrc: document.getElementById("live-src"),
+  liveTgt: document.getElementById("live-tgt"),
+  clearBtn: document.getElementById("clear-btn"),
+  historyList: document.getElementById("history-list"),
+  emptyMsg: document.getElementById("empty-msg"),
+  segBtns: Array.from(document.querySelectorAll(".seg-btn")),
+};
+
+const state = {
+  asrReady: false,
+  tgtLang: "hi",
+  turnId: 0,
+  partialReqId: 0,
+  turnCount: 0,
+  turnChunks: [],
+  turnMeta: new Map(), // turnId -> { card, srcLang, tgtLang, text }
+};
+
+const asrWorker = new Worker(new URL("./asr_worker.js", import.meta.url), { type: "module" });
+const mtWorker = new Worker(new URL("./mt_tts_worker.js", import.meta.url), { type: "module" });
+
+const player = new VoicePlayer({
+  onPlaybackState: (label, errMsg) => {
+    if (els.audioState) els.audioState.textContent = `Audio: ${label}`;
+    if (els.stopAudioBtn) {
+      const active = label.startsWith("Playing") || label === "Speaking";
+      els.stopAudioBtn.disabled = !active;
+    }
+    if (errMsg) showError(errMsg);
+  },
+});
+
+const capture = new PcmCapture({
+  onChunk: (pcmFloat32) => {
+    // Keep a local copy for the saved original voice recording in History.
+    state.turnChunks.push(pcmFloat32.slice());
+    if (state.turnChunks.length > 500) {
+      state.turnChunks.shift();
+    }
+    asrWorker.postMessage({ type: "audio", pcm: pcmFloat32 }, [pcmFloat32.buffer]);
+  },
+  onLevel: (level) => {
+    els.meterFill.style.width = `${Math.round(level * 100)}%`;
+  },
+});
+
+function showError(msg) {
+  els.errorBox.textContent = msg;
+  els.errorBox.hidden = false;
+}
+
+function clearError() {
+  els.errorBox.hidden = true;
+  els.errorBox.textContent = "";
+}
+
+function setProgress(label, pct, visible = true) {
+  els.progressWrap.hidden = !visible;
+  if (visible) {
+    els.progressLabel.textContent = label;
+    els.progressPct.textContent = `${Math.max(0, Math.min(100, Math.round(pct)))}%`;
+    els.progressFill.style.width = `${Math.max(0, Math.min(100, Math.round(pct)))}%`;
+  }
+}
+
+function setPill(text, tone) {
+  els.connPill.textContent = text;
+  els.connPill.className = `pill pill-${tone}`;
+}
+
+function setTab(tabName) {
+  const isTranslate = tabName === "translate";
+  els.tabTranslate.classList.toggle("active", isTranslate);
+  els.tabTranslate.setAttribute("aria-selected", String(isTranslate));
+  els.tabHistory.classList.toggle("active", !isTranslate);
+  els.tabHistory.setAttribute("aria-selected", String(!isTranslate));
+  els.panelTranslate.hidden = !isTranslate;
+  els.panelHistory.hidden = isTranslate;
+}
+
+function updateHistoryCount() {
+  if (els.historyCount) els.historyCount.textContent = String(state.turnCount);
+}
+
+function formatPairLabel(srcCode, tgtCode) {
+  const tgtLabel = tgtCode === "en" ? "EN" : "HI";
+  return `${String(srcCode || "").toUpperCase()} -> ${tgtLabel}`;
+}
+
+function formatTimeNow() {
+  return new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+}
+
+function createHistoryCard({ turnId, sourceText, srcLang, tgtLang, originalWavUrl }) {
+  if (els.emptyMsg) {
+    els.emptyMsg.remove();
+    els.emptyMsg = null;
+  }
+
+  const card = document.createElement("article");
+  card.className = "turn";
+  card.dataset.turnId = String(turnId);
+
+  const meta = document.createElement("div");
+  meta.className = "turn-meta mono";
+  const pairSpan = document.createElement("span");
+  pairSpan.textContent = formatPairLabel(srcLang, tgtLang);
+  const timeSpan = document.createElement("span");
+  timeSpan.textContent = formatTimeNow();
+  meta.append(pairSpan, timeSpan);
+
+  const origBlock = document.createElement("div");
+  origBlock.className = "turn-block";
+  const origLabel = document.createElement("span");
+  origLabel.className = "block-label";
+  origLabel.textContent = "Original";
+  const srcP = document.createElement("p");
+  srcP.className = "turn-src";
+  srcP.textContent = sourceText;
+  origBlock.append(origLabel, srcP);
+  if (originalWavUrl) {
+    const origAudio = document.createElement("audio");
+    origAudio.controls = true;
+    origAudio.preload = "metadata";
+    origAudio.src = originalWavUrl;
+    origAudio.setAttribute("aria-label", "Original voice recording");
+    origBlock.appendChild(origAudio);
+  }
+
+  const tgtBlock = document.createElement("div");
+  tgtBlock.className = "turn-block turn-block-tgt";
+  const tgtLabel = document.createElement("span");
+  tgtLabel.className = "block-label";
+  tgtLabel.textContent = "Translation";
+  const tgtP = document.createElement("p");
+  tgtP.className = "turn-tgt";
+  tgtP.textContent = "Translating...";
+  const pending = document.createElement("span");
+  pending.className = "turn-audio-pending mono small muted";
+  pending.textContent = "Translating & generating voice...";
+  tgtBlock.append(tgtLabel, tgtP, pending);
+
+  card.append(meta, origBlock, tgtBlock);
+  els.historyList.prepend(card);
+  state.turnCount += 1;
+  updateHistoryCount();
+  state.turnMeta.set(turnId, { card, srcLang, tgtLang, text: sourceText });
+}
+
+function handleCommittedSpeech(sourceText, srcLang) {
+  state.turnId += 1;
+  const turnId = state.turnId;
+  const wavBuf = trimAndEncodeTurnWav(state.turnChunks, 16000);
+  state.turnChunks = [];
+  const origUrl = wavBuf
+    ? player.trackObjectUrl(URL.createObjectURL(new Blob([wavBuf], { type: "audio/wav" })))
+    : null;
+
+  els.liveLangLabel.textContent = formatPairLabel(srcLang, state.tgtLang);
+  els.liveSrc.textContent = sourceText;
+  els.liveTgt.textContent = "Translating...";
+  els.audioState.textContent = "Audio: generating";
+
+  createHistoryCard({
+    turnId,
+    sourceText,
+    srcLang,
+    tgtLang: state.tgtLang,
+    originalWavUrl: origUrl,
+  });
+
+  mtWorker.postMessage({
+    type: "translate_and_speak",
+    turnId,
+    text: sourceText,
+    srcLang,
+    tgtLang: state.tgtLang,
+  });
+}
+
+asrWorker.onmessage = (event) => {
+  const msg = event.data || {};
+  if (msg.type === "progress") {
+    if (!state.asrReady || !msg.cached) {
+      setProgress(msg.label, msg.pct, msg.pct < 100);
+    }
+  } else if (msg.type === "ready") {
+    state.asrReady = true;
+    setProgress("", 100, false);
+    setPill("Ready", "green");
+    els.talkBtn.disabled = false;
+    els.talkLabel.textContent = "Tap to Speak";
+  } else if (msg.type === "lid") {
+    els.liveLangLabel.textContent = `Detected ${String(msg.srcLang || "").toUpperCase()}`;
+  } else if (msg.type === "partial") {
+    els.liveLangLabel.textContent = formatPairLabel(msg.srcLang, state.tgtLang);
+    els.liveSrc.textContent = msg.text;
+    state.partialReqId += 1;
+    mtWorker.postMessage({
+      type: "translate_partial",
+      reqId: state.partialReqId,
+      text: msg.text,
+      srcLang: msg.srcLang,
+      tgtLang: state.tgtLang,
+    });
+  } else if (msg.type === "commit") {
+    handleCommittedSpeech(msg.text, msg.srcLang);
+  } else if (msg.type === "error") {
+    setProgress("", 0, false);
+    showError(msg.message || "Speech engine error.");
+    if (capture.running) {
+      capture.stop();
+      els.talkBtn.classList.remove("listening");
+      els.talkLabel.textContent = "Tap to Speak";
+      setPill("Ready", "green");
+    }
+  }
+};
+
+mtWorker.onmessage = (event) => {
+  const msg = event.data || {};
+  if (msg.type === "progress") {
+    setProgress(msg.label, msg.pct, msg.pct < 100);
+  } else if (msg.type === "partial_result") {
+    if (msg.reqId === state.partialReqId && msg.translatedText) {
+      els.liveTgt.textContent = msg.translatedText;
+    }
+  } else if (msg.type === "final_translation") {
+    setProgress("", 100, false);
+    els.liveLangLabel.textContent = formatPairLabel(msg.srcLang, msg.tgtLang);
+    els.liveSrc.textContent = msg.sourceText;
+    els.liveTgt.textContent = msg.translatedText;
+    const entry = state.turnMeta.get(msg.turnId);
+    if (entry) {
+      entry.translatedText = msg.translatedText;
+      const tgtP = entry.card.querySelector(".turn-tgt");
+      if (tgtP) tgtP.textContent = msg.translatedText;
+      const pending = entry.card.querySelector(".turn-audio-pending");
+      if (pending) pending.textContent = "Generating voice...";
+    }
+  } else if (msg.type === "final_audio") {
+    setProgress("", 100, false);
+    const blobUrl = player.enqueueWavBuffer(msg.wavBuffer);
+    if (els.replayBtn) els.replayBtn.disabled = false;
+    const entry = state.turnMeta.get(msg.turnId);
+    if (entry && blobUrl) {
+      const tgtBlock = entry.card.querySelector(".turn-block-tgt") || entry.card;
+      const pending = entry.card.querySelector(".turn-audio-pending");
+      if (pending) pending.remove();
+      const audioEl = document.createElement("audio");
+      audioEl.controls = true;
+      audioEl.preload = "auto";
+      audioEl.src = blobUrl;
+      audioEl.setAttribute("aria-label", "Translated voice audio");
+      tgtBlock.appendChild(audioEl);
+    }
+  } else if (msg.type === "audio_error" || msg.type === "turn_error") {
+    setProgress("", 0, false);
+    const entry = state.turnMeta.get(msg.turnId);
+    if (entry) {
+      const pending = entry.card.querySelector(".turn-audio-pending");
+      if (pending) pending.textContent = msg.message || "Audio unavailable";
+    }
+    if (msg.type === "audio_error" && entry?.translatedText) {
+      player.speakNativeFallback(entry.translatedText, entry.tgtLang);
+    } else if (msg.message) {
+      showError(msg.message);
+    }
+  } else if (msg.type === "error") {
+    setProgress("", 0, false);
+    showError(msg.message || "Translation engine error.");
+  }
+};
+
+async function toggleMic() {
+  if (!state.asrReady) return;
+  clearError();
+  player.unlockAudio();
+
+  if (capture.running) {
+    capture.stop();
+    asrWorker.postMessage({ type: "finish" });
+    els.talkBtn.classList.remove("listening");
+    els.talkLabel.textContent = "Tap to Speak";
+    setPill("Ready", "green");
+  } else {
+    try {
+      state.turnChunks = [];
+      const src = els.srcLang.value;
+      // Warm up translator + voice in the background when the user starts speaking.
+      mtWorker.postMessage({
+        type: "warmup",
+        srcLang: src === "auto" ? "mr" : src,
+        tgtLang: state.tgtLang,
+      });
+      await capture.start();
+      asrWorker.postMessage({ type: "start", srcLang: src });
+      els.talkBtn.classList.add("listening");
+      els.talkLabel.textContent = "Listening — Tap to Stop";
+      setPill("Listening", "red");
+    } catch (err) {
+      showError(err instanceof Error ? err.message : String(err));
+    }
+  }
+}
+
+els.tabTranslate.addEventListener("click", () => setTab("translate"));
+els.tabHistory.addEventListener("click", () => setTab("history"));
+els.talkBtn.addEventListener("click", toggleMic);
+
+els.srcLang.addEventListener("change", () => {
+  const val = els.srcLang.value;
+  if (state.asrReady && val !== "auto") {
+    asrWorker.postMessage({ type: "preload_pack", lang: val });
+  }
+});
+
+els.segBtns.forEach((btn) => {
+  btn.addEventListener("click", () => {
+    state.tgtLang = btn.dataset.tgt;
+    els.segBtns.forEach((b) => b.classList.toggle("active", b === btn));
+  });
+});
+
+els.stopAudioBtn?.addEventListener("click", () => {
+  player.interrupt();
+  mtWorker.postMessage({ type: "clear_queue" });
+  if (els.stopAudioBtn) els.stopAudioBtn.disabled = true;
+});
+
+els.replayBtn?.addEventListener("click", () => {
+  clearError();
+  player.replayLast();
+});
+
+els.historyList.addEventListener(
+  "play",
+  (event) => {
+    const active = event.target;
+    if (!(active instanceof HTMLAudioElement)) return;
+    player.interrupt();
+    for (const el of els.historyList.querySelectorAll("audio")) {
+      if (el !== active && !el.paused) el.pause();
+    }
+  },
+  true
+);
+
+els.clearBtn.addEventListener("click", () => {
+  player.interrupt();
+  mtWorker.postMessage({ type: "clear_queue" });
+  player.clearObjectUrls();
+  if (els.stopAudioBtn) els.stopAudioBtn.disabled = true;
+  if (els.replayBtn) els.replayBtn.disabled = true;
+  if (els.audioState) els.audioState.textContent = "Audio idle";
+  state.turnMeta.clear();
+  state.turnCount = 0;
+  updateHistoryCount();
+  els.historyList.innerHTML = "";
+  const emptyCard = document.createElement("div");
+  emptyCard.className = "card empty-card";
+  emptyCard.id = "empty-msg";
+  const msg = document.createElement("p");
+  msg.className = "small muted";
+  msg.textContent = "No recordings yet. Switch to Translate and tap Speak.";
+  emptyCard.appendChild(msg);
+  els.historyList.appendChild(emptyCard);
+  els.emptyMsg = emptyCard;
+});
+
+// Boot the lightweight speech engine (~6 MB, cached after first visit).
+asrWorker.postMessage({ type: "init" });
