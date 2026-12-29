@@ -80,3 +80,109 @@ export function trimAndEncodeTurnWav(chunks, sampleRate = 16000) {
 
   return encodeWavInt16(merged, sampleRate);
 }
+
+function findNearestZeroCrossing(samples, targetIdx, searchWindow) {
+  const len = samples.length;
+  if (len === 0) return 0;
+  const clamped = Math.max(0, Math.min(len - 1, targetIdx));
+  const lo = Math.max(0, clamped - searchWindow);
+  const hi = Math.min(len - 1, clamped + searchWindow);
+
+  let bestIdx = clamped;
+  let bestDist = Infinity;
+  for (let i = lo; i < hi; i += 1) {
+    const a = samples[i];
+    const b = samples[i + 1];
+    if ((a <= 0 && b >= 0) || (a >= 0 && b <= 0)) {
+      const dist = Math.abs(i - clamped);
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestIdx = Math.abs(a) <= Math.abs(b) ? i : i + 1;
+      }
+    }
+  }
+  return bestIdx;
+}
+
+export function trimEdgeSilence(samples, sampleRate = 16000, threshold = 0.008, keepPadSec = 0.04) {
+  if (!samples || samples.length === 0) {
+    return new Float32Array(0);
+  }
+  let first = -1;
+  let last = -1;
+  for (let i = 0; i < samples.length; i += 1) {
+    if (Math.abs(samples[i]) > threshold) {
+      if (first === -1) first = i;
+      last = i;
+    }
+  }
+  if (first === -1 || last < first) {
+    return new Float32Array(0);
+  }
+
+  const pad = Math.floor(keepPadSec * sampleRate);
+  const snapWin = Math.max(16, Math.floor(0.01 * sampleRate));
+  const rawStart = Math.max(0, first - pad);
+  const rawEnd = Math.min(samples.length - 1, last + pad);
+  const start = findNearestZeroCrossing(samples, rawStart, snapWin);
+  const end = findNearestZeroCrossing(samples, rawEnd, snapWin);
+  if (end <= start) {
+    return new Float32Array(0);
+  }
+  return samples.subarray(start, end + 1);
+}
+
+export function concatFloat32Arrays(arrays, pauseSamples = 0) {
+  if (!Array.isArray(arrays) || arrays.length === 0) {
+    return new Float32Array(0);
+  }
+  const nonEmpty = arrays.filter((a) => a && a.length > 0);
+  if (nonEmpty.length === 0) {
+    return new Float32Array(0);
+  }
+  const gap = Math.max(0, Math.floor(pauseSamples));
+  let total = gap * Math.max(0, nonEmpty.length - 1);
+  for (const a of nonEmpty) {
+    total += a.length;
+  }
+  const out = new Float32Array(total);
+  let pos = 0;
+  for (let i = 0; i < nonEmpty.length; i += 1) {
+    out.set(nonEmpty[i], pos);
+    pos += nonEmpty[i].length;
+    if (i < nonEmpty.length - 1 && gap > 0) {
+      pos += gap;
+    }
+  }
+  return out;
+}
+
+function applyRaisedCosineFades(samples, fadeSamples) {
+  const copy = new Float32Array(samples);
+  const n = Math.min(fadeSamples, Math.floor(copy.length / 2));
+  for (let i = 0; i < n; i += 1) {
+    const gain = 0.5 * (1 - Math.cos((Math.PI * i) / Math.max(1, n)));
+    copy[i] *= gain;
+    copy[copy.length - 1 - i] *= gain;
+  }
+  return copy;
+}
+
+export function stitchSpeechChunks(arrays, sampleRate = 16000, gapSec = 0.085, fadeSec = 0.012) {
+  if (!Array.isArray(arrays) || arrays.length === 0) {
+    return new Float32Array(0);
+  }
+  const fadeSamples = Math.max(0, Math.floor(fadeSec * sampleRate));
+  const pauseSamples = Math.max(0, Math.floor(gapSec * sampleRate));
+  const processed = [];
+
+  for (let i = 0; i < arrays.length; i += 1) {
+    const raw = arrays[i];
+    if (!raw || raw.length === 0) continue;
+    const trimmed = trimEdgeSilence(raw, sampleRate);
+    if (trimmed.length === 0) continue;
+    processed.push(applyRaisedCosineFades(trimmed, fadeSamples));
+  }
+
+  return concatFloat32Arrays(processed, pauseSamples);
+}

@@ -32,8 +32,65 @@ export class PcmCapture {
     this.stream = null;
     this.source = null;
     this.processor = null;
+    this.workletNode = null;
     this.silentGain = null;
+    this.wakeLock = null;
     this.running = false;
+    this._onStateChange = () => {
+      if (
+        this.running &&
+        this.audioCtx &&
+        (this.audioCtx.state === "suspended" || this.audioCtx.state === "interrupted")
+      ) {
+        this.audioCtx.resume().catch(() => {});
+      }
+    };
+    this._onVisibilityChange = () => {
+      if (this.running && document.visibilityState === "visible") {
+        this._acquireWakeLock();
+        this._onStateChange();
+      }
+    };
+  }
+
+  _handleRawFrame(raw) {
+    if (!this.running || !this.audioCtx || !raw || raw.length === 0) return;
+    const resampled = downsampleLinear(raw, this.audioCtx.sampleRate, TARGET_SR);
+
+    let sumSq = 0;
+    for (let i = 0; i < resampled.length; i += 1) {
+      sumSq += resampled[i] * resampled[i];
+    }
+    const rms = Math.sqrt(sumSq / Math.max(1, resampled.length));
+    this.onLevel?.(Math.min(1, rms * 10));
+    this.onChunk?.(resampled);
+  }
+
+  async _acquireWakeLock() {
+    if (!navigator.wakeLock || typeof navigator.wakeLock.request !== "function") {
+      return;
+    }
+    try {
+      if (this.wakeLock && !this.wakeLock.released) return;
+      const sentinel = await navigator.wakeLock.request("screen");
+      this.wakeLock = sentinel;
+      sentinel.addEventListener?.("release", () => {
+        if (this.wakeLock === sentinel) this.wakeLock = null;
+      });
+    } catch {
+      // Wake Lock may be denied by battery saver or unsupported browser.
+    }
+  }
+
+  _releaseWakeLock() {
+    if (!this.wakeLock) return;
+    const lock = this.wakeLock;
+    this.wakeLock = null;
+    try {
+      lock.release().catch(() => {});
+    } catch {
+      // Ignore release errors.
+    }
   }
 
   async start() {
@@ -43,7 +100,8 @@ export class PcmCapture {
     }
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     this.audioCtx = new AudioCtx();
-    if (this.audioCtx.state === "suspended") {
+    this.audioCtx.addEventListener?.("statechange", this._onStateChange);
+    if (this.audioCtx.state === "suspended" || this.audioCtx.state === "interrupted") {
       await this.audioCtx.resume();
     }
     this.stream = await navigator.mediaDevices.getUserMedia({
@@ -55,33 +113,66 @@ export class PcmCapture {
       },
     });
     this.source = this.audioCtx.createMediaStreamSource(this.stream);
-    this.processor = this.audioCtx.createScriptProcessor(2048, 1, 1);
-    this.running = true;
-
-    this.processor.onaudioprocess = (event) => {
-      if (!this.running) return;
-      const raw = event.inputBuffer.getChannelData(0);
-      const resampled = downsampleLinear(raw, this.audioCtx.sampleRate, TARGET_SR);
-
-      let sumSq = 0;
-      for (let i = 0; i < resampled.length; i += 1) {
-        sumSq += resampled[i] * resampled[i];
-      }
-      const rms = Math.sqrt(sumSq / Math.max(1, resampled.length));
-      this.onLevel?.(Math.min(1, rms * 10));
-      this.onChunk?.(resampled);
-    };
-
-    this.source.connect(this.processor);
     // Zero-gain sink keeps capture silent and avoids speaker feedback.
     this.silentGain = this.audioCtx.createGain();
     this.silentGain.gain.value = 0;
-    this.processor.connect(this.silentGain);
+    this.running = true;
+
+    let captureNode = null;
+    if (
+      typeof AudioWorkletNode !== "undefined" &&
+      this.audioCtx.audioWorklet &&
+      typeof this.audioCtx.audioWorklet.addModule === "function"
+    ) {
+      try {
+        const workletUrl = new URL("./pcm_worklet.js", import.meta.url).href;
+        await this.audioCtx.audioWorklet.addModule(workletUrl);
+        this.workletNode = new AudioWorkletNode(this.audioCtx, "indic-pcm-capture");
+        this.workletNode.port.onmessage = (event) => {
+          const data = event.data;
+          if (data instanceof Float32Array) {
+            this._handleRawFrame(data);
+          }
+        };
+        captureNode = this.workletNode;
+      } catch {
+        this.workletNode = null;
+      }
+    }
+
+    if (!captureNode) {
+      this.processor = this.audioCtx.createScriptProcessor(2048, 1, 1);
+      this.processor.onaudioprocess = (event) => {
+        this._handleRawFrame(event.inputBuffer.getChannelData(0));
+      };
+      captureNode = this.processor;
+    }
+
+    this.source.connect(captureNode);
+    captureNode.connect(this.silentGain);
     this.silentGain.connect(this.audioCtx.destination);
+
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", this._onVisibilityChange);
+    }
+    await this._acquireWakeLock();
   }
 
   stop() {
     this.running = false;
+    if (typeof document !== "undefined") {
+      document.removeEventListener("visibilitychange", this._onVisibilityChange);
+    }
+    this._releaseWakeLock();
+    if (this.workletNode) {
+      try {
+        this.workletNode.port.onmessage = null;
+        this.workletNode.disconnect();
+      } catch {
+        // Ignore.
+      }
+      this.workletNode = null;
+    }
     if (this.processor) {
       this.processor.disconnect();
       this.processor.onaudioprocess = null;
@@ -102,6 +193,7 @@ export class PcmCapture {
       this.stream = null;
     }
     if (this.audioCtx) {
+      this.audioCtx.removeEventListener?.("statechange", this._onStateChange);
       this.audioCtx.close().catch(() => {});
       this.audioCtx = null;
     }
@@ -210,6 +302,28 @@ export class VoicePlayer {
     } else {
       this.onPlaybackState(this._playingLabel(), null);
     }
+    return blobUrl;
+  }
+
+  enqueueStreamChunk(wavBuffer) {
+    if (!wavBuffer) return null;
+    const blob = new Blob([wavBuffer], { type: "audio/wav" });
+    const blobUrl = this.trackObjectUrl(URL.createObjectURL(blob));
+    const item = { kind: "wav", blobUrl, wavBuffer };
+    this.queue.push(item);
+    if (!this.playing) {
+      this._drain();
+    } else {
+      this.onPlaybackState(this._playingLabel(), null);
+    }
+    return blobUrl;
+  }
+
+  setLastCompletedWav(wavBuffer) {
+    if (!wavBuffer) return null;
+    const blob = new Blob([wavBuffer], { type: "audio/wav" });
+    const blobUrl = this.trackObjectUrl(URL.createObjectURL(blob));
+    this.lastItem = { kind: "wav", blobUrl, wavBuffer };
     return blobUrl;
   }
 
