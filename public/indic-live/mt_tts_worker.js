@@ -1,10 +1,11 @@
 /**
- * Dedicated Web Worker running IndicTrans2 ONNX INT8 (WASM) + MMS-TTS q8 ONNX (WASM).
+ * Dedicated Web Worker running Tier-0 native Translator (when available) +
+ * IndicTrans2 ONNX INT8 (WASM) + MMS-TTS q8 ONNX (WASM).
  *
- * Uses single-threaded WASM EP so:
- *  - No COOP/COEP headers are required on static hosts (GitHub Pages / Cloudflare Pages).
- *  - External .data sidecars load reliably.
- *  - Quantized INT8 IndicTrans2 weights avoid known WebGPU accuracy corruption.
+ * Implements:
+ *  - Adaptive COOP/COEP-aware multi-threaded WASM with safe single-thread fallback.
+ *  - Explicit ONNX Tensor .dispose() lifecycle for iOS Safari Jetsam safety.
+ *  - SOV-IdleSplice silent speculative pre-synthesis cache with instant prefix replay.
  */
 
 import * as ort from "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.21.0/dist/ort.wasm.bundle.min.mjs";
@@ -16,30 +17,185 @@ import {
   getFloresCode,
   resolveMtDirection,
 } from "./languages.js";
+import { matchSpeculativePrefix, splitTtsChunks } from "./lid_logic.js";
 import { fetchCachedArrayBuffer, fetchCachedJson } from "./model_cache.js";
 import { transliterate } from "./transliterate.js";
-import { encodeWavInt16 } from "./wav_utils.js";
+import { encodeWavInt16, stitchSpeechChunks } from "./wav_utils.js";
 
 const ORT_WASM_PATHS = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.21.0/dist/";
+
+function computeOptimalThreads() {
+  if (!self.crossOriginIsolated || typeof SharedArrayBuffer !== "function") {
+    return 1;
+  }
+  const hw = Number(self.navigator?.hardwareConcurrency) || 2;
+  const ua = String(self.navigator?.userAgent || "");
+  const isMobile = /Android|iPhone|iPad|iPod/i.test(ua);
+  const memGb = Number(self.navigator?.deviceMemory) || 0;
+  if (isMobile || (memGb > 0 && memGb <= 4)) {
+    return Math.min(2, Math.max(1, hw));
+  }
+  return Math.min(4, Math.max(2, hw));
+}
+
+let activeNumThreads = computeOptimalThreads();
 ort.env.wasm.wasmPaths = ORT_WASM_PATHS;
-ort.env.wasm.numThreads = 1;
+ort.env.wasm.numThreads = activeNumThreads;
 
 env.allowLocalModels = false;
 env.allowRemoteModels = true;
 env.backends.onnx.wasm.wasmPaths = ORT_WASM_PATHS;
-env.backends.onnx.wasm.numThreads = 1;
+env.backends.onnx.wasm.numThreads = activeNumThreads;
 
 const MAX_NEW_TOKENS = 96;
 const NO_REPEAT_NGRAM = 3;
 const CACHE_LIMIT = 256;
+const SPEC_CACHE_LIMIT = 8;
 
 let activeDirection = null;
 let mtState = null; // { enc, dec, decPast, srcTok, tgtTok, meta, genCfg, numLayers }
 const ttsCache = new Map(); // tgtCode -> { session, vocab, sampleRate }
-const mtLru = new Map(); // key -> translatedText
+const nativeTranslators = new Map(); // `${src}->${tgt}` -> Translator instance
+const mtLru = new Map(); // key -> { translatedText, engine }
+const specCache = []; // bounded FIFO of { srcLang, tgtLang, clauseText, translatedClause, samples, sampleRate, engine }
 
 const workQueue = [];
 let drainingQueue = false;
+let speculating = false;
+let speculatedSinceLastTurn = false;
+
+function disposeRecord(rec) {
+  if (!rec || typeof rec !== "object") return;
+  const seen = new Set();
+  for (const val of Object.values(rec)) {
+    if (val && typeof val.dispose === "function" && !seen.has(val)) {
+      seen.add(val);
+      try {
+        val.dispose();
+      } catch {
+        // Ignore disposal errors.
+      }
+    }
+  }
+}
+
+function disposeTensor(tensor) {
+  if (tensor && typeof tensor.dispose === "function") {
+    try {
+      tensor.dispose();
+    } catch {
+      // Ignore disposal errors.
+    }
+  }
+}
+
+async function createOrFallbackSession(modelBytes, options) {
+  try {
+    return await ort.InferenceSession.create(modelBytes, options);
+  } catch (err) {
+    if (activeNumThreads > 1) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.warn(
+        `Threaded WASM session creation failed (threads=${activeNumThreads}, ${msg}); falling back to 1 thread.`
+      );
+      activeNumThreads = 1;
+      ort.env.wasm.numThreads = 1;
+      env.backends.onnx.wasm.numThreads = 1;
+      return await ort.InferenceSession.create(modelBytes, { ...options });
+    }
+    throw err;
+  }
+}
+
+function clearSpecCache() {
+  specCache.length = 0;
+}
+
+function storeSpecEntry(entry) {
+  if (specCache.length > 0) {
+    const first = specCache[0];
+    if (first.srcLang !== entry.srcLang || first.tgtLang !== entry.tgtLang) {
+      clearSpecCache();
+    }
+  }
+  specCache.push(entry);
+  while (specCache.length > SPEC_CACHE_LIMIT) {
+    specCache.shift();
+  }
+}
+
+function hasSpecEntry(srcLang, tgtLang, clauseText) {
+  return specCache.some(
+    (e) => e.srcLang === srcLang && e.tgtLang === tgtLang && e.clauseText === clauseText
+  );
+}
+
+function consumeSpeculativeMatch(job) {
+  for (let i = specCache.length - 1; i >= 0; i -= 1) {
+    const entry = specCache[i];
+    if (entry.srcLang !== job.srcLang || entry.tgtLang !== job.tgtLang) continue;
+    const match = matchSpeculativePrefix(job.text, entry.clauseText);
+    if (match.matched) {
+      specCache.splice(i, 1);
+      return { entry, remainderText: match.remainderText };
+    }
+  }
+  return null;
+}
+
+async function getNativeAvailability(srcCode, tgtCode) {
+  if (!self.Translator || typeof self.Translator.availability !== "function") {
+    return null;
+  }
+  try {
+    return await self.Translator.availability({
+      sourceLanguage: srcCode,
+      targetLanguage: tgtCode,
+    });
+  } catch {
+    return null;
+  }
+}
+
+async function tryNativeTranslate(text, srcCode, tgtCode, { onlyIfCached = false } = {}) {
+  if (!self.Translator || typeof self.Translator.create !== "function") {
+    return null;
+  }
+  if (!srcCode || !tgtCode || srcCode === tgtCode) {
+    return null;
+  }
+  const key = `${srcCode}->${tgtCode}`;
+  let translator = nativeTranslators.get(key) || null;
+  if (!translator) {
+    if (onlyIfCached) return null;
+    const avail = await getNativeAvailability(srcCode, tgtCode);
+    if (avail !== "available" && avail !== "downloadable") {
+      return null;
+    }
+    try {
+      translator = await self.Translator.create({
+        sourceLanguage: srcCode,
+        targetLanguage: tgtCode,
+      });
+      nativeTranslators.set(key, translator);
+    } catch {
+      return null;
+    }
+  }
+
+  const t0 = performance.now();
+  try {
+    const raw = await translator.translate(text);
+    const out = String(raw || "").trim();
+    // Anti-echo guard: fall back to IndicTrans2 if native returns empty or unchanged text.
+    if (!out || (srcCode !== tgtCode && out === text.trim())) {
+      return null;
+    }
+    return { translatedText: out, mtMs: performance.now() - t0, engine: "native" };
+  } catch {
+    return null;
+  }
+}
 
 function postProgress(stage, label, pct, cached = false) {
   self.postMessage({ type: "progress", stage, label, pct, cached });
@@ -170,15 +326,15 @@ async function ensureMtDirection(direction) {
     { path: `./${bundle.decData}`, data: decBytes },
   ];
 
-  const enc = await ort.InferenceSession.create(encOnnx, {
+  const enc = await createOrFallbackSession(encOnnx, {
     executionProviders: ["wasm"],
     externalData: encExternal,
   });
-  const dec = await ort.InferenceSession.create(decOnnx, {
+  const dec = await createOrFallbackSession(decOnnx, {
     executionProviders: ["wasm"],
     externalData: decExternal,
   });
-  const decPast = await ort.InferenceSession.create(decPastOnnx, {
+  const decPast = await createOrFallbackSession(decPastOnnx, {
     executionProviders: ["wasm"],
     externalData: decExternal,
   });
@@ -263,58 +419,78 @@ async function translateSingleSentence(state, sentence, srcFlores, tgtFlores) {
     [1, attnMask.length]
   );
 
-  const encOut = await state.enc.run({
-    input_ids: inputTensor,
-    attention_mask: attnTensor,
-  });
-  const encHidden = encOut.last_hidden_state;
-
-  const decoderStartId = BigInt(state.genCfg.decoder_start_token_id ?? 2);
-  const eosId = Number(state.genCfg.eos_token_id ?? 2);
-
-  let decoderInputIds = new ort.Tensor("int64", BigInt64Array.from([decoderStartId]), [1, 1]);
-  const outputIds = [Number(decoderStartId)];
+  let encOut = null;
+  let encHidden = null;
+  let decoderInputIds = null;
   let pastOutputs = null;
+  const outputIds = [];
 
-  for (let step = 0; step < MAX_NEW_TOKENS; step += 1) {
-    let decOut;
-    if (step === 0) {
-      decOut = await state.dec.run({
-        input_ids: decoderInputIds,
-        encoder_hidden_states: encHidden,
-        encoder_attention_mask: attnTensor,
-      });
-    } else {
-      decOut = await state.decPast.run({
-        input_ids: decoderInputIds,
-        encoder_attention_mask: attnTensor,
-        ...buildPastFeed(pastOutputs, state.numLayers),
-      });
-    }
+  try {
+    encOut = await state.enc.run({
+      input_ids: inputTensor,
+      attention_mask: attnTensor,
+    });
+    encHidden = encOut.last_hidden_state;
 
-    const logits = decOut.logits;
-    const [, seqLen, vocabSize] = logits.dims;
-    const offset = (seqLen - 1) * vocabSize;
-    const data = logits.data;
-    const banned = getBannedTokens(outputIds, NO_REPEAT_NGRAM);
+    const decoderStartId = BigInt(state.genCfg.decoder_start_token_id ?? 2);
+    const eosId = Number(state.genCfg.eos_token_id ?? 2);
 
-    let maxVal = -Infinity;
-    let nextId = eosId;
-    for (let v = 0; v < vocabSize; v += 1) {
-      if (banned && banned.has(v)) continue;
-      const val = data[offset + v];
-      if (val > maxVal) {
-        maxVal = val;
-        nextId = v;
+    decoderInputIds = new ort.Tensor("int64", BigInt64Array.from([decoderStartId]), [1, 1]);
+    outputIds.push(Number(decoderStartId));
+
+    for (let step = 0; step < MAX_NEW_TOKENS; step += 1) {
+      let decOut;
+      if (step === 0) {
+        decOut = await state.dec.run({
+          input_ids: decoderInputIds,
+          encoder_hidden_states: encHidden,
+          encoder_attention_mask: attnTensor,
+        });
+      } else {
+        decOut = await state.decPast.run({
+          input_ids: decoderInputIds,
+          encoder_attention_mask: attnTensor,
+          ...buildPastFeed(pastOutputs, state.numLayers),
+        });
       }
-    }
 
-    pastOutputs = decOut;
-    outputIds.push(nextId);
-    if (nextId === eosId) {
-      break;
+      const logits = decOut.logits;
+      const [, seqLen, vocabSize] = logits.dims;
+      const offset = (seqLen - 1) * vocabSize;
+      const data = logits.data;
+      const banned = getBannedTokens(outputIds, NO_REPEAT_NGRAM);
+
+      let maxVal = -Infinity;
+      let nextId = eosId;
+      for (let v = 0; v < vocabSize; v += 1) {
+        if (banned && banned.has(v)) continue;
+        const val = data[offset + v];
+        if (val > maxVal) {
+          maxVal = val;
+          nextId = v;
+        }
+      }
+
+      const prevPast = pastOutputs;
+      const prevDecInput = decoderInputIds;
+      pastOutputs = decOut;
+      decoderInputIds = null;
+      disposeRecord(prevPast);
+      disposeTensor(prevDecInput);
+
+      outputIds.push(nextId);
+      if (nextId === eosId) {
+        break;
+      }
+      decoderInputIds = new ort.Tensor("int64", BigInt64Array.from([BigInt(nextId)]), [1, 1]);
     }
-    decoderInputIds = new ort.Tensor("int64", BigInt64Array.from([BigInt(nextId)]), [1, 1]);
+  } finally {
+    disposeRecord(pastOutputs);
+    disposeTensor(decoderInputIds);
+    disposeTensor(encHidden);
+    disposeRecord(encOut);
+    disposeTensor(inputTensor);
+    disposeTensor(attnTensor);
   }
 
   const tgtLimit = Number(state.meta.tgt_dict_size);
@@ -328,19 +504,28 @@ async function translateSingleSentence(state, sentence, srcFlores, tgtFlores) {
 
 async function translateText(text, srcCode, tgtCode, { onlyIfLoaded = false } = {}) {
   const cleaned = String(text || "").trim();
-  if (!cleaned) return { translatedText: "", mtMs: 0 };
+  if (!cleaned) return { translatedText: "", mtMs: 0, engine: "none" };
 
   const srcFlores = getFloresCode(srcCode);
   const tgtFlores = getFloresCode(tgtCode);
   if (!srcFlores || !tgtFlores || srcFlores === tgtFlores) {
-    return { translatedText: cleaned, mtMs: 0 };
+    return { translatedText: cleaned, mtMs: 0, engine: "passthrough" };
   }
 
   const direction = resolveMtDirection(srcCode, tgtCode);
   const cacheKey = `${direction}|${srcFlores}|${tgtFlores}|${cleaned}`;
   const cached = lruGet(cacheKey);
   if (cached !== null) {
-    return { translatedText: cached, mtMs: 0.1 };
+    return { translatedText: cached.translatedText, mtMs: 0.1, engine: cached.engine };
+  }
+
+  // Tier-0 Chrome built-in Translator API (with anti-echo fallback).
+  const nativeRes = await tryNativeTranslate(cleaned, srcCode, tgtCode, {
+    onlyIfCached: onlyIfLoaded,
+  });
+  if (nativeRes) {
+    lruSet(cacheKey, { translatedText: nativeRes.translatedText, engine: "native" });
+    return nativeRes;
   }
 
   if (onlyIfLoaded && (activeDirection !== direction || !mtState)) {
@@ -357,8 +542,8 @@ async function translateText(text, srcCode, tgtCode, { onlyIfLoaded = false } = 
   }
   const decoded = translatedParts.join(" ").trim();
   const mtMs = performance.now() - t0;
-  lruSet(cacheKey, decoded);
-  return { translatedText: decoded, mtMs };
+  lruSet(cacheKey, { translatedText: decoded, engine: "indictrans2" });
+  return { translatedText: decoded, mtMs, engine: "indictrans2" };
 }
 
 async function ensureTts(tgtCode) {
@@ -381,7 +566,7 @@ async function ensureTts(tgtCode) {
   ]);
 
   postProgress("tts", "Initializing voice", 96);
-  const session = await ort.InferenceSession.create(modelBytes, {
+  const session = await createOrFallbackSession(modelBytes, {
     executionProviders: ["wasm"],
   });
   const entry = { session, vocab, sampleRate: bundle.sampleRate };
@@ -401,8 +586,8 @@ function tokenizeForMms(text, vocab) {
   return ids.length > 1 ? ids : null;
 }
 
-async function synthesizeTts(text, tgtCode) {
-  const cleaned = String(text || "").trim();
+async function synthesizeTtsChunk(chunkText, tgtCode) {
+  const cleaned = String(chunkText || "").trim();
   if (!cleaned) return null;
   const key = tgtCode === "en" ? "en" : "hi";
   const engine = await ensureTts(key);
@@ -432,11 +617,185 @@ async function synthesizeTts(text, tgtCode) {
     );
   }
 
-  const out = await engine.session.run(feed);
-  const waveTensor = out.waveform || out[engine.session.outputNames[0]];
-  const samples = waveTensor.data;
-  const wavBuffer = encodeWavInt16(samples, engine.sampleRate);
-  return { wavBuffer, ttsMs: performance.now() - t0 };
+  let out = null;
+  try {
+    out = await engine.session.run(feed);
+    const waveTensor = out.waveform || out[engine.session.outputNames[0]];
+    // Copy samples BEFORE disposing output tensors.
+    const samples = new Float32Array(waveTensor.data);
+    return { samples, sampleRate: engine.sampleRate, ttsMs: performance.now() - t0 };
+  } finally {
+    disposeRecord(out);
+    disposeRecord(feed);
+  }
+}
+
+async function handleSpeculateClause(msg) {
+  if (speculatedSinceLastTurn || workQueue.length > 0 || drainingQueue || speculating) return;
+  const clauseText = String(msg.clauseText || "").trim();
+  const srcLang = msg.srcLang;
+  const tgtLang = msg.tgtLang;
+  if (!clauseText || !srcLang || !tgtLang) return;
+  if (hasSpecEntry(srcLang, tgtLang, clauseText)) return;
+
+  speculating = true;
+  try {
+    if (workQueue.length > 0) return;
+    const mtRes = await translateText(clauseText, srcLang, tgtLang);
+    if (!mtRes?.translatedText || workQueue.length > 0) return;
+
+    // Yield one macrotask so any pending translate_and_speak on the MessagePort preempts TTS.
+    await new Promise((r) => setTimeout(r, 0));
+    if (workQueue.length > 0) return;
+
+    let spokenClause = mtRes.translatedText;
+    if (tgtLang === "hi" && !/[.?!।,;]$/.test(spokenClause)) {
+      spokenClause = `${spokenClause},`;
+    }
+
+    const synth = await synthesizeTtsChunk(spokenClause, tgtLang);
+    if (!synth || workQueue.length > 0) return;
+
+    storeSpecEntry({
+      srcLang,
+      tgtLang,
+      clauseText,
+      translatedClause: mtRes.translatedText,
+      samples: synth.samples,
+      sampleRate: synth.sampleRate,
+      engine: mtRes.engine,
+      ttsMs: synth.ttsMs,
+    });
+    speculatedSinceLastTurn = true;
+  } catch {
+    // Silent speculation never surfaces transient errors to the user.
+  } finally {
+    speculating = false;
+  }
+}
+
+function postAudioChunk(turnId, chunkIndex, chunkCount, speculativeHit, samples, sampleRate, ttsMs) {
+  const wavBuffer = encodeWavInt16(samples, sampleRate);
+  self.postMessage(
+    {
+      type: "final_audio_chunk",
+      turnId,
+      chunkIndex,
+      chunkCount,
+      speculativeHit,
+      wavBuffer,
+      ttsMs,
+    },
+    [wavBuffer]
+  );
+}
+
+function postAudioComplete(turnId, allSamples, sampleRate, totalTtsMs, speculativeHit) {
+  const stitched = stitchSpeechChunks(allSamples, sampleRate);
+  if (stitched.length === 0) {
+    self.postMessage({
+      type: "audio_error",
+      turnId,
+      message: "Could not synthesize audio for this phrase.",
+    });
+    return;
+  }
+  const combinedWav = encodeWavInt16(stitched, sampleRate);
+  self.postMessage(
+    {
+      type: "final_audio_complete",
+      turnId,
+      wavBuffer: combinedWav,
+      totalTtsMs,
+      ttsMs: totalTtsMs,
+      speculativeHit,
+    },
+    [combinedWav]
+  );
+}
+
+async function processJob(job) {
+  const specHit = consumeSpeculativeMatch(job);
+  clearSpecCache();
+  speculatedSinceLastTurn = false;
+  const allSamples = [];
+  let totalTtsMs = 0;
+
+  if (specHit) {
+    const { entry, remainderText } = specHit;
+    const sampleRate = entry.sampleRate || 16000;
+    // Replay cached speculative clause immediately.
+    postAudioChunk(job.turnId, 0, -1, true, entry.samples, sampleRate, 0);
+    allSamples.push(entry.samples);
+
+    if (!remainderText) {
+      self.postMessage({
+        type: "final_translation",
+        turnId: job.turnId,
+        sourceText: job.text,
+        translatedText: entry.translatedClause,
+        srcLang: job.srcLang,
+        tgtLang: job.tgtLang,
+        mtMs: 0,
+        mtEngine: entry.engine,
+        speculativeHit: true,
+      });
+      postAudioComplete(job.turnId, allSamples, sampleRate, 0, true);
+      return;
+    }
+
+    const tailMt = await translateText(remainderText, job.srcLang, job.tgtLang);
+    const fullTranslated = `${entry.translatedClause} ${tailMt.translatedText}`.trim();
+    self.postMessage({
+      type: "final_translation",
+      turnId: job.turnId,
+      sourceText: job.text,
+      translatedText: fullTranslated,
+      srcLang: job.srcLang,
+      tgtLang: job.tgtLang,
+      mtMs: tailMt.mtMs,
+      mtEngine: tailMt.engine || entry.engine,
+      speculativeHit: true,
+    });
+
+    const tailChunks = splitTtsChunks(tailMt.translatedText);
+    const totalCount = tailChunks.length + 1;
+    for (let i = 0; i < tailChunks.length; i += 1) {
+      const synth = await synthesizeTtsChunk(tailChunks[i], job.tgtLang);
+      if (!synth) continue;
+      totalTtsMs += synth.ttsMs;
+      allSamples.push(synth.samples);
+      postAudioChunk(job.turnId, i + 1, totalCount, true, synth.samples, synth.sampleRate, synth.ttsMs);
+    }
+    postAudioComplete(job.turnId, allSamples, sampleRate, totalTtsMs, true);
+    return;
+  }
+
+  // Speculative miss path: normal MT + chunked streaming TTS.
+  const mtRes = await translateText(job.text, job.srcLang, job.tgtLang);
+  self.postMessage({
+    type: "final_translation",
+    turnId: job.turnId,
+    sourceText: job.text,
+    translatedText: mtRes.translatedText,
+    srcLang: job.srcLang,
+    tgtLang: job.tgtLang,
+    mtMs: mtRes.mtMs,
+    mtEngine: mtRes.engine,
+    speculativeHit: false,
+  });
+
+  const chunks = splitTtsChunks(mtRes.translatedText);
+  let sampleRate = 16000;
+  for (let i = 0; i < chunks.length; i += 1) {
+    const synth = await synthesizeTtsChunk(chunks[i], job.tgtLang);
+    if (!synth) continue;
+    sampleRate = synth.sampleRate;
+    totalTtsMs += synth.ttsMs;
+    allSamples.push(synth.samples);
+    postAudioChunk(job.turnId, i, chunks.length, false, synth.samples, sampleRate, synth.ttsMs);
+  }
+  postAudioComplete(job.turnId, allSamples, sampleRate, totalTtsMs, false);
 }
 
 async function drainQueue() {
@@ -446,47 +805,7 @@ async function drainQueue() {
     while (workQueue.length > 0) {
       const job = workQueue.shift();
       try {
-        const { translatedText, mtMs } = await translateText(
-          job.text,
-          job.srcLang,
-          job.tgtLang
-        );
-        self.postMessage({
-          type: "final_translation",
-          turnId: job.turnId,
-          sourceText: job.text,
-          translatedText,
-          srcLang: job.srcLang,
-          tgtLang: job.tgtLang,
-          mtMs,
-        });
-
-        try {
-          const synth = await synthesizeTts(translatedText, job.tgtLang);
-          if (synth?.wavBuffer) {
-            self.postMessage(
-              {
-                type: "final_audio",
-                turnId: job.turnId,
-                wavBuffer: synth.wavBuffer,
-                ttsMs: synth.ttsMs,
-              },
-              [synth.wavBuffer]
-            );
-          } else {
-            self.postMessage({
-              type: "audio_error",
-              turnId: job.turnId,
-              message: "Could not synthesize audio for this phrase.",
-            });
-          }
-        } catch (ttsErr) {
-          self.postMessage({
-            type: "audio_error",
-            turnId: job.turnId,
-            message: ttsErr instanceof Error ? ttsErr.message : String(ttsErr),
-          });
-        }
+        await processJob(job);
       } catch (err) {
         self.postMessage({
           type: "turn_error",
@@ -504,11 +823,18 @@ self.onmessage = async (event) => {
   const msg = event.data || {};
   try {
     if (msg.type === "warmup") {
-      const dir = resolveMtDirection(msg.srcLang || "mr", msg.tgtLang || "hi");
-      if (dir) await ensureMtDirection(dir);
-      await ensureTts(msg.tgtLang || "hi");
+      speculatedSinceLastTurn = false;
+      const src = msg.srcLang || "mr";
+      const tgt = msg.tgtLang || "hi";
+      const nativeAvail = await getNativeAvailability(src, tgt);
+      if (nativeAvail !== "available") {
+        const dir = resolveMtDirection(src, tgt);
+        if (dir) await ensureMtDirection(dir);
+      }
+      await ensureTts(tgt);
       self.postMessage({ type: "ready" });
     } else if (msg.type === "translate_partial") {
+      if (speculating || drainingQueue || workQueue.length > 0) return;
       const res = await translateText(msg.text, msg.srcLang, msg.tgtLang, {
         onlyIfLoaded: true,
       });
@@ -521,13 +847,18 @@ self.onmessage = async (event) => {
           srcLang: msg.srcLang,
           tgtLang: msg.tgtLang,
           mtMs: res.mtMs,
+          mtEngine: res.engine,
         });
       }
+    } else if (msg.type === "speculate_clause") {
+      await handleSpeculateClause(msg);
     } else if (msg.type === "translate_and_speak") {
       workQueue.push(msg);
       drainQueue();
     } else if (msg.type === "clear_queue") {
       workQueue.length = 0;
+      clearSpecCache();
+      speculatedSinceLastTurn = false;
     }
   } catch (err) {
     self.postMessage({

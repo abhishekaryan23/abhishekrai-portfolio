@@ -1,4 +1,5 @@
 import { PcmCapture, VoicePlayer } from "./audio_capture.js";
+import { extractStableSovClause } from "./lid_logic.js";
 import { trimAndEncodeTurnWav } from "./wav_utils.js";
 
 const els = {
@@ -36,6 +37,9 @@ const state = {
   partialReqId: 0,
   turnCount: 0,
   turnChunks: [],
+  prevOpenWords: [],
+  speculatedPrefixes: new Set(),
+  speculatedThisTurn: false,
   turnMeta: new Map(), // turnId -> { card, srcLang, tgtLang, text }
 };
 
@@ -170,11 +174,18 @@ function createHistoryCard({ turnId, sourceText, srcLang, tgtLang, originalWavUr
   state.turnMeta.set(turnId, { card, srcLang, tgtLang, text: sourceText });
 }
 
+function resetSpeculationState() {
+  state.prevOpenWords = [];
+  state.speculatedPrefixes = new Set();
+  state.speculatedThisTurn = false;
+}
+
 function handleCommittedSpeech(sourceText, srcLang) {
   state.turnId += 1;
   const turnId = state.turnId;
   const wavBuf = trimAndEncodeTurnWav(state.turnChunks, 16000);
   state.turnChunks = [];
+  resetSpeculationState();
   const origUrl = wavBuf
     ? player.trackObjectUrl(URL.createObjectURL(new Blob([wavBuf], { type: "audio/wav" })))
     : null;
@@ -214,11 +225,44 @@ asrWorker.onmessage = (event) => {
     els.talkBtn.disabled = false;
     els.talkLabel.textContent = "Tap to Speak";
   } else if (msg.type === "lid") {
-    els.liveLangLabel.textContent = `Detected ${String(msg.srcLang || "").toUpperCase()}`;
+    const pct = Math.round((msg.probability || 0) * 100);
+    els.liveLangLabel.textContent = `Detected ${String(msg.srcLang || "").toUpperCase()} (${pct}%) — loading...`;
+    mtWorker.postMessage({
+      type: "warmup",
+      srcLang: msg.srcLang,
+      tgtLang: state.tgtLang,
+    });
+  } else if (msg.type === "lid_uncertain") {
+    els.liveLangLabel.textContent = "Ready";
+    showError(
+      msg.message ||
+        "Could not detect language — speak a bit longer or select your language above."
+    );
   } else if (msg.type === "partial") {
     els.liveLangLabel.textContent = formatPairLabel(msg.srcLang, state.tgtLang);
     els.liveSrc.textContent = msg.text;
     state.partialReqId += 1;
+    const openWords = String(msg.openText || "").trim().split(/\s+/).filter(Boolean);
+    const fullWords = String(msg.text || "").trim().split(/\s+/).filter(Boolean);
+    const currWords = openWords.length >= 4 ? openWords : fullWords;
+    if (currWords.length > 0) {
+      const clause = extractStableSovClause(state.prevOpenWords, currWords, msg.srcLang);
+      state.prevOpenWords = currWords;
+      if (
+        !state.speculatedThisTurn &&
+        clause &&
+        !state.speculatedPrefixes.has(clause.clauseText)
+      ) {
+        state.speculatedThisTurn = true;
+        state.speculatedPrefixes.add(clause.clauseText);
+        mtWorker.postMessage({
+          type: "speculate_clause",
+          clauseText: clause.clauseText,
+          srcLang: msg.srcLang,
+          tgtLang: state.tgtLang,
+        });
+      }
+    }
     mtWorker.postMessage({
       type: "translate_partial",
       reqId: state.partialReqId,
@@ -261,22 +305,24 @@ mtWorker.onmessage = (event) => {
       const pending = entry.card.querySelector(".turn-audio-pending");
       if (pending) pending.textContent = "Generating voice...";
     }
+  } else if (msg.type === "final_audio_chunk") {
+    setProgress("", 100, false);
+    player.enqueueStreamChunk(msg.wavBuffer);
+    const entry = state.turnMeta.get(msg.turnId);
+    if (entry) {
+      const pending = entry.card.querySelector(".turn-audio-pending");
+      if (pending) pending.textContent = "Playing audio...";
+    }
+  } else if (msg.type === "final_audio_complete") {
+    setProgress("", 100, false);
+    const blobUrl = player.setLastCompletedWav(msg.wavBuffer);
+    if (els.replayBtn) els.replayBtn.disabled = false;
+    attachTurnAudioElement(msg.turnId, blobUrl);
   } else if (msg.type === "final_audio") {
     setProgress("", 100, false);
     const blobUrl = player.enqueueWavBuffer(msg.wavBuffer);
     if (els.replayBtn) els.replayBtn.disabled = false;
-    const entry = state.turnMeta.get(msg.turnId);
-    if (entry && blobUrl) {
-      const tgtBlock = entry.card.querySelector(".turn-block-tgt") || entry.card;
-      const pending = entry.card.querySelector(".turn-audio-pending");
-      if (pending) pending.remove();
-      const audioEl = document.createElement("audio");
-      audioEl.controls = true;
-      audioEl.preload = "auto";
-      audioEl.src = blobUrl;
-      audioEl.setAttribute("aria-label", "Translated voice audio");
-      tgtBlock.appendChild(audioEl);
-    }
+    attachTurnAudioElement(msg.turnId, blobUrl);
   } else if (msg.type === "audio_error" || msg.type === "turn_error") {
     setProgress("", 0, false);
     const entry = state.turnMeta.get(msg.turnId);
@@ -295,6 +341,23 @@ mtWorker.onmessage = (event) => {
   }
 };
 
+function attachTurnAudioElement(turnId, blobUrl) {
+  const entry = state.turnMeta.get(turnId);
+  if (!entry || !blobUrl) return;
+  const tgtBlock = entry.card.querySelector(".turn-block-tgt") || entry.card;
+  const pending = entry.card.querySelector(".turn-audio-pending");
+  const audioEl = document.createElement("audio");
+  audioEl.controls = true;
+  audioEl.preload = "auto";
+  audioEl.src = blobUrl;
+  audioEl.setAttribute("aria-label", "Translated voice audio");
+  if (pending) {
+    pending.replaceWith(audioEl);
+  } else {
+    tgtBlock.appendChild(audioEl);
+  }
+}
+
 async function toggleMic() {
   if (!state.asrReady) return;
   clearError();
@@ -309,13 +372,18 @@ async function toggleMic() {
   } else {
     try {
       state.turnChunks = [];
+      resetSpeculationState();
       const src = els.srcLang.value;
-      // Warm up translator + voice in the background when the user starts speaking.
-      mtWorker.postMessage({
-        type: "warmup",
-        srcLang: src === "auto" ? "mr" : src,
-        tgtLang: state.tgtLang,
-      });
+      if (src === "auto") {
+        els.liveLangLabel.textContent = "Detecting language...";
+      } else {
+        // Warm up translator + voice immediately only when user selected a specific language.
+        mtWorker.postMessage({
+          type: "warmup",
+          srcLang: src,
+          tgtLang: state.tgtLang,
+        });
+      }
       await capture.start();
       asrWorker.postMessage({ type: "start", srcLang: src });
       els.talkBtn.classList.add("listening");
