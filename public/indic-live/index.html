@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <title>Indic Live</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <div class="brand">
+        <a href="/" class="back-link">abhishekrai.dev</a>
+        <h1>Indic Live</h1>
+      </div>
+      <span class="pill pill-yellow" id="conn-pill">Loading</span>
+    </header>
+
+    <nav class="tab-bar" role="tablist" aria-label="Views">
+      <button
+        type="button"
+        role="tab"
+        id="tab-translate"
+        class="tab-btn active"
+        data-tab="translate"
+        aria-selected="true"
+        aria-controls="panel-translate"
+      >
+        Translate
+      </button>
+      <button
+        type="button"
+        role="tab"
+        id="tab-history"
+        class="tab-btn"
+        data-tab="history"
+        aria-selected="false"
+        aria-controls="panel-history"
+      >
+        History
+        <span class="tab-count mono" id="history-count">0</span>
+      </button>
+    </nav>
+
+    <section
+      id="panel-translate"
+      class="panel"
+      role="tabpanel"
+      aria-labelledby="tab-translate"
+    >
+      <div class="lang-bar">
+        <select id="src-lang" aria-label="Speak language">
+          <option value="auto" selected>Auto-detect</option>
+          <option value="ta">Tamil</option>
+          <option value="te">Telugu</option>
+          <option value="bn">Bengali</option>
+          <option value="mr">Marathi</option>
+          <option value="kn">Kannada</option>
+          <option value="ml">Malayalam</option>
+          <option value="gu">Gujarati</option>
+          <option value="pa">Punjabi</option>
+          <option value="or">Odia</option>
+          <option value="ur">Urdu</option>
+          <option value="hi">Hindi</option>
+          <option value="en">English</option>
+        </select>
+
+        <svg class="arrow-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M5 12h14M13 6l6 6-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+
+        <div class="seg" role="group" aria-label="Target language">
+          <button type="button" class="seg-btn active" data-tgt="hi">Hindi</button>
+          <button type="button" class="seg-btn" data-tgt="en">English</button>
+        </div>
+      </div>
+
+      <article class="card live-card" aria-label="Live translation">
+        <div class="live-head">
+          <span class="ctrl-label" id="live-lang-label">Ready</span>
+          <div class="live-actions">
+            <span class="mono small muted" id="audio-state">Audio idle</span>
+            <button type="button" class="action-btn" id="stop-audio-btn" disabled>Stop</button>
+            <button type="button" class="action-btn" id="replay-btn" disabled>Replay</button>
+          </div>
+        </div>
+
+        <div class="progress-wrap" id="progress-wrap" hidden>
+          <div class="progress-meta mono small muted">
+            <span id="progress-label">Preparing speech engine...</span>
+            <span id="progress-pct">0%</span>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill" id="progress-fill"></div>
+          </div>
+        </div>
+
+        <p class="live-tgt" id="live-tgt">Translation appears here.</p>
+        <p class="live-src" id="live-src">Runs directly in your browser. Tap Speak to begin.</p>
+      </article>
+
+      <div class="mic-dock">
+        <button type="button" id="talk-btn" class="talk-btn" disabled>
+          <svg class="talk-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <rect x="9" y="3" width="6" height="11" rx="3" stroke="currentColor" stroke-width="1.8" />
+            <path d="M5 11a7 7 0 0014 0M12 18v3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+          </svg>
+          <span id="talk-label">Loading Engine...</span>
+        </button>
+
+        <div class="meter-track" aria-hidden="true">
+          <div class="meter-fill" id="meter-fill"></div>
+        </div>
+
+        <div class="error-box" id="error-box" hidden role="alert"></div>
+      </div>
+    </section>
+
+    <section
+      id="panel-history"
+      class="panel"
+      role="tabpanel"
+      aria-labelledby="tab-history"
+      hidden
+    >
+      <div class="history-head">
+        <span class="ctrl-label">Saved translations</span>
+        <button type="button" class="link-btn" id="clear-btn">Clear all</button>
+      </div>
+      <div class="history-list" id="history-list">
+        <div class="card empty-card" id="empty-msg">
+          <p class="small muted">No recordings yet. Switch to Translate and tap Speak.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
