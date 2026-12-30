@@ -32,6 +32,8 @@ const els = {
 
 const state = {
   asrReady: false,
+  mtAlive: false, // the translator has answered at least once
+  mtFailed: false, // the translator could not load, so nothing can be translated
   tgtLang: "hi",
   turnId: 0,
   partialReqId: 0,
@@ -211,6 +213,11 @@ function handleCommittedSpeech(sourceText, srcLang) {
     originalWavUrl: origUrl,
   });
 
+  if (state.mtFailed) {
+    markTurnUntranslated(state.turnMeta.get(turnId));
+    return;
+  }
+
   mtWorker.postMessage({
     type: "translate_and_speak",
     turnId,
@@ -229,6 +236,7 @@ asrWorker.onmessage = (event) => {
   } else if (msg.type === "ready") {
     state.asrReady = true;
     setProgress("", 100, false);
+    if (state.mtFailed) return;
     setPill("Ready", "green");
     els.talkBtn.disabled = false;
     els.talkLabel.textContent = "Speak";
@@ -294,6 +302,7 @@ asrWorker.onmessage = (event) => {
 };
 
 mtWorker.onmessage = (event) => {
+  state.mtAlive = true;
   const msg = event.data || {};
   if (msg.type === "progress") {
     setProgress(msg.label, msg.pct, msg.pct < 100);
@@ -536,10 +545,33 @@ els.clearBtn.addEventListener("click", () => {
   els.emptyMsg = emptyCard;
 });
 
-function bootFailed() {
+function bootFailed(label = "Speech engine did not load") {
   setPill("Unavailable", "red");
   els.talkBtn.disabled = true;
-  els.talkLabel.textContent = "Speech engine did not load";
+  els.talkLabel.textContent = label;
+}
+
+// Without the translator every turn would wait forever, so stop listening, turn
+// Speak off and close any turn that is still waiting.
+function translatorFailed() {
+  state.mtFailed = true;
+  if (capture.running) {
+    capture.stop();
+    asrWorker.postMessage({ type: "finish" });
+    els.talkBtn.classList.remove("listening");
+  }
+  bootFailed("Translator did not load");
+  for (const entry of state.turnMeta.values()) {
+    if (!entry.translatedText) markTurnUntranslated(entry);
+  }
+}
+
+function markTurnUntranslated(entry) {
+  const tgtP = entry.card.querySelector(".turn-tgt");
+  if (tgtP) tgtP.textContent = "Not translated";
+  entry.card.querySelector(".turn-audio-pending")?.remove();
+  setLiveTgt("Not translated");
+  els.audioState.textContent = "Audio: idle";
 }
 
 asrWorker.addEventListener("error", (event) => {
@@ -550,7 +582,13 @@ asrWorker.addEventListener("error", (event) => {
 });
 mtWorker.addEventListener("error", (event) => {
   event.preventDefault();
+  setProgress("", 0, false);
+  if (state.mtAlive) {
+    showError("The translator hit a problem. Reload the page if translations stop.");
+    return;
+  }
   showError("The translator could not start. Check your connection and reload the page.");
+  translatorFailed();
 });
 
 // Boot the lightweight speech engine (~6 MB, cached after first visit).

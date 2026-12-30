@@ -83,29 +83,30 @@ p { margin: 0 0 1em; }
 .nav a:hover { color: var(--accent); }
 /* Games: same type as the other links; a pixel gamepad that wakes up on hover makes it the playful one */
 .nav .play { display: inline-flex; align-items: center; gap: 7px; }
-.nav .play .pad { display: block; width: 24px; height: 16px; flex: none; transform-origin: 50% 70%; }
-.pad .pad-body { fill: var(--ink2); transition: fill 0.15s; }
-.pad .pad-dpad { fill: var(--paper); }
-.pad .pad-a, .pad .pad-b { fill: var(--accent); }
+.nav .play .gamepad { display: block; width: 24px; height: 16px; flex: none; transform-origin: 50% 70%; }
+.gamepad .pad-body { fill: var(--ink2); transition: fill 0.15s; }
+.gamepad .pad-dpad { fill: var(--paper); }
+.gamepad .pad-a, .gamepad .pad-b { fill: var(--accent); }
 .nav .play:hover .pad-body, .nav .play:focus-visible .pad-body { fill: var(--accent); }
 .nav .play:hover .pad-a, .nav .play:hover .pad-b, .nav .play:focus-visible .pad-a, .nav .play:focus-visible .pad-b { fill: var(--paper); }
-.nav .play:hover .pad, .nav .play:focus-visible .pad { animation: pad-wiggle 0.5s ease-in-out; }
+.nav .play:hover .gamepad, .nav .play:focus-visible .gamepad { animation: pad-wiggle 0.5s ease-in-out; }
 .nav .play:hover .pad-a { animation: pad-press 0.5s steps(1) 2; }
 .nav .play:hover .pad-b { animation: pad-press 0.5s steps(1) 0.25s 2; }
 @keyframes pad-wiggle { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-10deg) translateY(-1px); } 75% { transform: rotate(8deg) translateY(-1px); } }
 @keyframes pad-press { 0% { fill: var(--accent-bg); } 50% { fill: var(--paper); } }
-@media (prefers-reduced-motion: reduce) { .nav .play .pad, .nav .play .pad-a, .nav .play .pad-b { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .nav .play .gamepad, .nav .play .pad-a, .nav .play .pad-b { animation: none !important; } }
 .icon-btn {
   background: none; border: 1px solid var(--line2); color: var(--ink); border-radius: var(--radius);
   height: 36px; min-width: 36px; padding: 0 10px; cursor: pointer; font: 500 0.85rem var(--sans);
 }
 .icon-btn:hover { border-color: var(--accent); color: var(--accent); }
 .menu-btn { display: none; margin-left: auto; }
-@media (max-width: 880px) {
+/* the game pages carry the longest menu (two buttons), so it folds before that gets tight */
+@media (max-width: 1000px) {
   .nav { display: none; position: absolute; top: 64px; left: 0; right: 0; flex-direction: column; align-items: flex-start;
     gap: 0; background: var(--paper); border-bottom: 1px solid var(--line); padding: 8px 24px 16px; }
   .nav a { padding: 10px 0; width: 100%; font-size: 1.05rem; }
-  .nav .play .pad { width: 27px; height: 18px; }
+  .nav .play .gamepad { width: 27px; height: 18px; }
   .nav.open { display: flex; }
   .menu-btn { display: inline-block; }
 }
