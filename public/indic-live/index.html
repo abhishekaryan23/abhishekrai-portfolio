@@ -2,9 +2,14 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Indic Live" />
+  <meta name="theme-color" content="#a8186a" />
+  <meta name="color-scheme" content="light dark" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg viewBox='0 0 100 100' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M50 6L92 48L50 90L8 48Z' fill='none' stroke='%23a8186a' stroke-width='9'/%3E%3Cpath d='M50 30L68 48L50 66L32 48Z' fill='%23a8186a'/%3E%3C/svg%3E" />
+  <script src="./theme.js"></script>
   <title>Indic Live: voice translator for Indian languages | AbhishekrAI.dev</title>
   <meta name="description" content="Speak Tamil, Telugu, Bengali, Marathi or another Indian language and hear it in Hindi or English. Free, runs in your browser, no sign-up." />
   <link rel="canonical" href="https://abhishekrai.dev/indic-live/" />
@@ -75,23 +80,30 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
-    href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap"
+    href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap"
     rel="stylesheet"
     crossorigin="anonymous"
   />
-  <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./styles.css?v=2" />
 </head>
 <body>
+  <a class="skip" href="#panel-translate">Skip to the translator</a>
   <main class="shell">
-    <header class="topbar">
-      <div class="brand">
-        <a href="/" class="back-link">abhishekrai.dev</a>
-        <h1>Indic Live</h1>
-      </div>
-      <span class="pill pill-yellow" id="conn-pill">Loading</span>
+    <header class="site-head">
+      <a class="brand" href="/" aria-label="AbhishekrAI.dev, home">
+        <svg viewBox="0 0 100 100" aria-hidden="true"><path d="M50 6L92 48L50 90L8 48Z" fill="none" stroke="currentColor" stroke-width="9"/><path d="M50 30L68 48L50 66L32 48Z" fill="currentColor"/></svg>
+        <span class="wordmark">Abhishekr<b>AI</b><i>.dev</i></span>
+      </a>
+      <button class="icon-btn" type="button" id="theme-btn" aria-label="Switch colour theme">Dark</button>
     </header>
 
-    <nav class="tab-bar" role="tablist" aria-label="Views">
+    <div class="titlebar">
+      <h1>Indic Live</h1>
+      <span class="pill pill-yellow" id="conn-pill" role="status">Loading</span>
+    </div>
+    <p class="tagline">Speak an Indian language, hear it in Hindi or English.</p>
+
+    <div class="tab-bar" role="tablist" aria-label="Views">
       <button
         type="button"
         role="tab"
@@ -110,12 +122,13 @@
         class="tab-btn"
         data-tab="history"
         aria-selected="false"
+        tabindex="-1"
         aria-controls="panel-history"
       >
         History
         <span class="tab-count mono" id="history-count">0</span>
       </button>
-    </nav>
+    </div>
 
     <section
       id="panel-translate"
@@ -124,7 +137,7 @@
       aria-labelledby="tab-translate"
     >
       <div class="lang-bar">
-        <select id="src-lang" aria-label="Speak language">
+        <select id="src-lang" aria-label="Language you will speak">
           <option value="ta" selected>Tamil</option>
           <option value="te">Telugu</option>
           <option value="bn">Bengali</option>
@@ -144,9 +157,9 @@
           <path d="M5 12h14M13 6l6 6-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
         </svg>
 
-        <div class="seg" role="group" aria-label="Target language">
-          <button type="button" class="seg-btn active" data-tgt="hi">Hindi</button>
-          <button type="button" class="seg-btn" data-tgt="en">English</button>
+        <div class="seg" role="group" aria-label="Translate into">
+          <button type="button" class="seg-btn active" data-tgt="hi" aria-pressed="true">Hindi</button>
+          <button type="button" class="seg-btn" data-tgt="en" aria-pressed="false">English</button>
         </div>
       </div>
 
@@ -154,7 +167,7 @@
         <div class="live-head">
           <span class="ctrl-label" id="live-lang-label">Ready</span>
           <div class="live-actions">
-            <span class="mono small muted" id="audio-state">Audio idle</span>
+            <span class="mono small muted" id="audio-state">Audio: idle</span>
             <button type="button" class="action-btn" id="stop-audio-btn" disabled>Stop</button>
             <button type="button" class="action-btn" id="replay-btn" disabled>Replay</button>
           </div>
@@ -170,8 +183,8 @@
           </div>
         </div>
 
-        <p class="live-tgt" id="live-tgt">Translation appears here.</p>
-        <p class="live-src" id="live-src">Runs directly in your browser. Tap Speak to begin.</p>
+        <p class="live-tgt placeholder" id="live-tgt" aria-live="polite">Your translation appears here.</p>
+        <p class="live-src" id="live-src">Pick the language you will speak, then press Speak. Everything runs in your browser.</p>
       </article>
 
       <div class="mic-dock">
@@ -180,7 +193,7 @@
             <rect x="9" y="3" width="6" height="11" rx="3" stroke="currentColor" stroke-width="1.8" />
             <path d="M5 11a7 7 0 0014 0M12 18v3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
           </svg>
-          <span id="talk-label">Loading Engine...</span>
+          <span id="talk-label">Loading speech engine…</span>
         </button>
 
         <div class="meter-track" aria-hidden="true">
@@ -200,11 +213,11 @@
     >
       <div class="history-head">
         <span class="ctrl-label">Saved translations</span>
-        <button type="button" class="link-btn" id="clear-btn">Clear all</button>
+        <button type="button" class="link-btn" id="clear-btn" disabled>Clear all</button>
       </div>
       <div class="history-list" id="history-list">
         <div class="card empty-card" id="empty-msg">
-          <p class="small muted">No recordings yet. Switch to Translate and tap Speak.</p>
+          <p class="small muted">No recordings yet. Switch to Translate and press Speak.</p>
         </div>
       </div>
     </section>
@@ -225,6 +238,6 @@
     </section>
   </main>
 
-  <script type="module" src="./app.js"></script>
+  <script type="module" src="./app.js?v=2"></script>
 </body>
 </html>

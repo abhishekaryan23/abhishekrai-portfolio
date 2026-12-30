@@ -867,7 +867,7 @@ function draw() {
   if (spBtn && players[0]) spBtn.classList.toggle("low", players[0].sp < 25);
   g.setTransform(SCALE, 0, 0, SCALE, 0, 0);
   g.imageSmoothingEnabled = false;
-  const sh = shakeOk() ? shake : 0, sx = sh > 0.3 ? rand(-sh, sh) : 0, sy = sh > 0.3 ? rand(-sh, sh) * 0.5 : 0;   // (less shake in the settings)
+  const sh = (typeof shakeOk !== "function" || shakeOk()) ? shake : 0, sx = sh > 0.3 ? rand(-sh, sh) : 0, sy = sh > 0.3 ? rand(-sh, sh) * 0.5 : 0;   // (less shake in the settings)
   g.save(); g.translate(Math.round(sx), Math.round(sy));
   const paint = ({ street: drawStreet, subway: drawSubway, roof: drawRoof, factory: drawFactory, dhaba: drawDhaba, clinic: (P) => drawRoom(P, "clinic"), shop: drawShop, thana: (P) => drawRoom(P, "thana"), train: drawTrain, trainroof: drawTrainRoof, ghat: drawGhat, ferry: drawFerry, yard: drawYard, akhada: drawAkhada, garage: drawGarage, office: drawOffice, seafront: drawSeafront, studio: drawStudio, heights: drawPlaza, helipad: drawHelipad, act3room: drawAct3Room, museum: drawMuseum, club: drawClub, docks: drawDocks, icefactory: drawIceFactory, godown9: drawGodown9, opensea: drawOpenSea })[theme()];
   if (!paintedRoom(PAL, paint)) paint(PAL);
