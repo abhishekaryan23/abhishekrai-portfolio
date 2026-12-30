@@ -50,24 +50,30 @@
     { x: 280, y: 220, t: "Ready", s: "minutes, not days", c: "The requester gets a compliant, networked machine. Day-2 actions stay self-service." },
   ];
   function el(tag, a, txt) { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); if (txt) e.textContent = txt; svg.appendChild(e); return e; }
-  let played = false;
+  let played = false, flowTimer = 0, flowCompact = null;
+  // Phones get their own layout (one column, text near 1:1), not the wide one scaled down.
+  const isCompact = () => svg.getBoundingClientRect().width < 400;
   function drawFlow(animate) {
     if (!svg) return;
+    clearInterval(flowTimer);
     svg.innerHTML = "";
     const css = getComputedStyle(root);
     const v = (n) => css.getPropertyValue(n).trim();
-    const W = 220, H = 64;
+    flowCompact = isCompact();
+    const W = flowCompact ? 296 : 220, H = flowCompact ? 54 : 64;
+    const pos = flowCompact ? steps.map((s, i) => ({ ...s, x: 2, y: 2 + i * (H + 14) })) : steps;
+    svg.setAttribute("viewBox", flowCompact ? `0 0 300 ${4 + steps.length * H + (steps.length - 1) * 14}` : "0 0 520 300");
     const links = [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5]];
     const center = (s) => [s.x + W / 2, s.y + H / 2];
     const paths = links.map(([a, b]) => {
-      const [x1, y1] = center(steps[a]), [x2, y2] = center(steps[b]);
+      const [x1, y1] = center(pos[a]), [x2, y2] = center(pos[b]);
       const d = x1 === x2 ? `M${x1} ${y1 + H / 2} L${x2} ${y2 - H / 2}` : `M${x1 + (x2 > x1 ? W / 2 : -W / 2)} ${y1} L${x2 - (x2 > x1 ? W / 2 : -W / 2)} ${y2}`;
       return el("path", { d, stroke: v("--line2"), "stroke-width": 2, fill: "none" });
     });
-    const boxes = steps.map((s) => {
+    const boxes = pos.map((s) => {
       const r = el("rect", { x: s.x, y: s.y, width: W, height: H, rx: 6, fill: v("--surface"), stroke: v("--line2"), "stroke-width": 1.5 });
-      const a = el("text", { x: s.x + 16, y: s.y + 27, "font-size": 17, "font-weight": 600, fill: v("--ink") }, s.t);
-      const b = el("text", { x: s.x + 16, y: s.y + 48, "font-size": 13, fill: v("--muted") }, s.s);
+      const a = el("text", { x: s.x + 16, y: s.y + (flowCompact ? 23 : 27), "font-size": flowCompact ? 16 : 17, "font-weight": 600, fill: v("--ink") }, s.t);
+      const b = el("text", { x: s.x + 16, y: s.y + (flowCompact ? 42 : 48), "font-size": 13, fill: v("--muted") }, s.s);
       return { r, a, b };
     });
     const light = (i) => {
@@ -81,7 +87,7 @@
     if (!animate || reduce) { light(steps.length - 1); return; }
     let i = 0;
     light(0);
-    const timer = setInterval(() => { i++; if (i >= steps.length) { clearInterval(timer); return; } light(i); }, 1700);
+    flowTimer = setInterval(() => { i++; if (i >= steps.length) { clearInterval(flowTimer); return; } light(i); }, 1700);
   }
   if (svg) {
     drawFlow(false);
@@ -89,6 +95,9 @@
       const io = new IntersectionObserver((es) => { if (es[0].isIntersecting && !played) { played = true; drawFlow(true); io.disconnect(); } }, { threshold: 0.5 });
       io.observe(svg);
     }
+    // crossing the phone breakpoint (rotation, resize) redraws in the other layout
+    let rt = 0;
+    window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { if (isCompact() !== flowCompact) drawFlow(false); }, 150); });
   }
 
   /* ---------- course stats (read from the built courses, if available) ---------- */
@@ -159,7 +168,7 @@
     const left = document.createElement("div");
     left.appendChild(building);
     const hint = document.createElement("p"); hint.className = "tw-hint";
-    hint.textContent = "Pick a floor, or use the arrow keys.";
+    hint.textContent = matchMedia("(hover: hover)").matches ? "Pick a floor, or use the arrow keys." : "Tap a floor to see what it does.";
     left.appendChild(hint);
     const panelBox = tower.querySelector(".tw-panels");
     panelBox.parentNode.insertBefore(stage, panelBox);
