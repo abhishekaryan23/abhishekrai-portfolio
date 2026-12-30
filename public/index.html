@@ -371,8 +371,8 @@
       <a href="#credentials">Credentials</a>
       <a href="#learn">Learn</a>
       <a href="#projects">Projects</a>
-      <a href="#contact">Contact</a>
       <a class="play" href="#play" title="Try them in your browser: Indic Live, a voice translator for Indian languages, and five games"><svg class="gamepad" viewBox="0 0 18 12" width="24" height="16" aria-hidden="true" shape-rendering="crispEdges"><path class="pad-body" d="M2 1h14v1h1v8h-5v1h-1v1h-1v-1h-2v1h-1v-1h-1v-1H1V2h1z"/><path class="pad-dpad" d="M4 3h2v2h2v2H6v2H4V7H2V5h2z"/><rect class="pad-a" x="13" y="4" width="2" height="2"/><rect class="pad-b" x="11" y="6" width="2" height="2"/></svg><span>Apps and games</span></a>
+      <a href="#contact">Contact</a>
       <button class="icon-btn" type="button" id="theme-btn" aria-label="Switch colour theme">Dark</button>
     </nav>
   </div>
@@ -626,6 +626,7 @@
             <dt>How it works</dt><dd>A Swift app drives a local Python inference engine running SAM-2 and Florence-2 on the Apple Silicon GPU through Metal Performance Shaders. If the GPU path hits a shape or kernel error, the engine clears the Metal cache and falls back to the CPU. Uses SigLIP embeddings.</dd>
             <dt>Built with</dt><dd>Swift, Python, PyTorch (MPS), SAM-2, Florence-2, SigLIP</dd>
           </dl>
+          <p class="proj-note">The source is not public yet.</p>
         </article>
         <article id="proj-aiops" class="proj wide reveal-up">
           <div class="kind">Operations · local AI</div>
@@ -854,7 +855,7 @@
         </fieldset>
 
         <fieldset class="cat-step">
-          <legend><span class="step-n">2</span><span id="opt-q">Where are you?</span></legend>
+          <legend><span class="step-n">2</span><span id="opt-q">What stage is it at?</span></legend>
           <div class="chips" id="opt-chips">
             <label class="chip"><input type="radio" name="opt" value="Planning" checked><span>Planning</span></label>
             <label class="chip"><input type="radio" name="opt" value="Lab or proof of concept"><span>Lab or proof of concept</span></label>
@@ -915,6 +916,6 @@
 </footer>
 
 <script src="/assets/site.js?v=5" defer></script>
-<script src="/assets/webmcp.js?v=1" defer></script>
+<script src="/assets/webmcp.js?v=2" defer></script>
 </body>
 </html>

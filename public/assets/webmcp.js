@@ -109,7 +109,7 @@
   /* ---------- tools ---------- */
   const PAGES = {
     home: "/", work: "/#work", credentials: "/#credentials", learn: "/learn/", projects: "/#projects",
-    tools: "/#stack", contact: "/#contact", devops_course: "/learn/devops/", vcf_automation_course: "/learn/vcf-automation/", games: "/game/"
+    tools: "/#stack", contact: "/#contact", devops_course: "/learn/devops/", vcf_automation_course: "/learn/vcf-automation/", games: "/#play"
   };
   const readOnly = { readOnlyHint: true };
   const tools = [
