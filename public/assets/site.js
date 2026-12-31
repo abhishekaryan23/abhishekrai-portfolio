@@ -6,14 +6,14 @@
   const menu = document.querySelector(".menu-btn");
   const nav = document.getElementById("nav");
   if (menu && nav) {
+    const close = () => { nav.classList.remove("open"); menu.setAttribute("aria-expanded", "false"); menu.textContent = "Menu"; };
     menu.addEventListener("click", () => {
       const open = nav.classList.toggle("open");
       menu.setAttribute("aria-expanded", String(open));
       menu.textContent = open ? "Close" : "Menu";
     });
-    nav.addEventListener("click", (e) => {
-      if (e.target.tagName === "A") { nav.classList.remove("open"); menu.setAttribute("aria-expanded", "false"); menu.textContent = "Menu"; }
-    });
+    nav.addEventListener("click", (e) => { if (e.target.closest("a")) close(); });
+    addEventListener("keydown", (e) => { if (e.key === "Escape" && nav.classList.contains("open")) { close(); menu.focus(); } });
   }
 
   /* ---------- theme ---------- */
@@ -50,24 +50,30 @@
     { x: 280, y: 220, t: "Ready", s: "minutes, not days", c: "The requester gets a compliant, networked machine. Day-2 actions stay self-service." },
   ];
   function el(tag, a, txt) { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); if (txt) e.textContent = txt; svg.appendChild(e); return e; }
-  let played = false;
+  let played = false, flowTimer = 0, flowCompact = null;
+  // Phones get their own layout (one column, text near 1:1), not the wide one scaled down.
+  const isCompact = () => svg.getBoundingClientRect().width < 400;
   function drawFlow(animate) {
     if (!svg) return;
+    clearInterval(flowTimer);
     svg.innerHTML = "";
     const css = getComputedStyle(root);
     const v = (n) => css.getPropertyValue(n).trim();
-    const W = 220, H = 64;
+    flowCompact = isCompact();
+    const W = flowCompact ? 296 : 220, H = flowCompact ? 54 : 64;
+    const pos = flowCompact ? steps.map((s, i) => ({ ...s, x: 2, y: 2 + i * (H + 14) })) : steps;
+    svg.setAttribute("viewBox", flowCompact ? `0 0 300 ${4 + steps.length * H + (steps.length - 1) * 14}` : "0 0 520 300");
     const links = [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5]];
     const center = (s) => [s.x + W / 2, s.y + H / 2];
     const paths = links.map(([a, b]) => {
-      const [x1, y1] = center(steps[a]), [x2, y2] = center(steps[b]);
+      const [x1, y1] = center(pos[a]), [x2, y2] = center(pos[b]);
       const d = x1 === x2 ? `M${x1} ${y1 + H / 2} L${x2} ${y2 - H / 2}` : `M${x1 + (x2 > x1 ? W / 2 : -W / 2)} ${y1} L${x2 - (x2 > x1 ? W / 2 : -W / 2)} ${y2}`;
       return el("path", { d, stroke: v("--line2"), "stroke-width": 2, fill: "none" });
     });
-    const boxes = steps.map((s) => {
+    const boxes = pos.map((s) => {
       const r = el("rect", { x: s.x, y: s.y, width: W, height: H, rx: 6, fill: v("--surface"), stroke: v("--line2"), "stroke-width": 1.5 });
-      const a = el("text", { x: s.x + 16, y: s.y + 27, "font-size": 17, "font-weight": 600, fill: v("--ink") }, s.t);
-      const b = el("text", { x: s.x + 16, y: s.y + 48, "font-size": 13, fill: v("--muted") }, s.s);
+      const a = el("text", { x: s.x + 16, y: s.y + (flowCompact ? 23 : 27), "font-size": flowCompact ? 16 : 17, "font-weight": 600, fill: v("--ink") }, s.t);
+      const b = el("text", { x: s.x + 16, y: s.y + (flowCompact ? 42 : 48), "font-size": 13, fill: v("--muted") }, s.s);
       return { r, a, b };
     });
     const light = (i) => {
@@ -81,7 +87,7 @@
     if (!animate || reduce) { light(steps.length - 1); return; }
     let i = 0;
     light(0);
-    const timer = setInterval(() => { i++; if (i >= steps.length) { clearInterval(timer); return; } light(i); }, 1700);
+    flowTimer = setInterval(() => { i++; if (i >= steps.length) { clearInterval(flowTimer); return; } light(i); }, 1700);
   }
   if (svg) {
     drawFlow(false);
@@ -89,6 +95,9 @@
       const io = new IntersectionObserver((es) => { if (es[0].isIntersecting && !played) { played = true; drawFlow(true); io.disconnect(); } }, { threshold: 0.5 });
       io.observe(svg);
     }
+    // crossing the phone breakpoint (rotation, resize) redraws in the other layout
+    let rt = 0;
+    window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { if (isCompact() !== flowCompact) drawFlow(false); }, 150); });
   }
 
   /* ---------- course stats (read from the built courses, if available) ---------- */
@@ -159,7 +168,7 @@
     const left = document.createElement("div");
     left.appendChild(building);
     const hint = document.createElement("p"); hint.className = "tw-hint";
-    hint.textContent = "Pick a floor, or use the arrow keys.";
+    hint.textContent = matchMedia("(hover: hover)").matches ? "Pick a floor, or use the arrow keys." : "Tap a floor to see what it does.";
     left.appendChild(hint);
     const panelBox = tower.querySelector(".tw-panels");
     panelBox.parentNode.insertBefore(stage, panelBox);
@@ -222,7 +231,7 @@
     const chips = document.getElementById("opt-chips");
     const optQ = document.getElementById("opt-q");
     const ITEMS = {
-      vcf: { t: "VCF Automation", slug: "vcf-automation", key: "stage", q: "Where are you?", o: ["Planning", "Lab or proof of concept", "In production"], ph: "For example: self-service Kubernetes on VCF 9 for 40 teams" },
+      vcf: { t: "VCF Automation", slug: "vcf-automation", key: "stage", q: "What stage is it at?", o: ["Planning", "Lab or proof of concept", "In production"], ph: "For example: self-service Kubernetes on VCF 9 for 40 teams" },
       ai: { t: "Private AI", slug: "private-ai", key: "use_case", q: "What should it do?", o: ["Speech", "Images", "Agents and MCP", "Something else"], ph: "For example: dictation that never leaves our laptops" },
       role: { t: "A role or project", slug: "role-or-project", key: "type", q: "What kind?", o: ["Full-time", "Contract", "Advisory"], ph: "The role, the team and where it is based" },
       other: { t: "Something else", slug: "something-else", key: "topic", q: "What about?", o: ["A course", "One of my projects", "Just saying hello"], ph: "What is on your mind?" },
@@ -278,29 +287,31 @@
       if (busy || form._honeypot.value) return;
       const it = item(), choice = opt();
       const name = form.name.value.trim(), email = form.email.value.trim(), notes = form.message.value.trim();
-      if (!name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { say("Please add your name and a valid email, so I can reply.", "err"); (name ? form.email : form.name).focus(); return; }
-      const key = "submitted_form_" + email.toLowerCase();
-      try { if (localStorage.getItem(key)) { say("A request from this address is already with me. I will reply by email.", "ok"); return; } } catch (e2) { /* ignore */ }
+      if (!name || !/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(email)) { say("Please add your name and a valid email, so I can reply.", "err"); (name ? form.email : form.name).focus(); return; }
       const message = "Catalog request: " + it.t + "\n" + it.q + " " + choice + "\n\n" + (notes || "(no notes)");
       busy = true; btn.disabled = true; btn.textContent = "Provisioning...";
       say(""); setState("provisioning", "busy"); body.textContent = "";
       const send = fetch("/functions/submit-contact", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, email, message }) })
-        .then((r) => { if (!r.ok) throw new Error(String(r.status)); return true; });
+        .then((r) => { if (!r.ok) throw Object.assign(new Error("send failed"), { status: r.status }); return true; });
       send.catch(() => {}); // handled below; avoids an unhandled rejection while the log plays
       let step = logLine("busy", "Validate inputs"); await wait(380); step.done("ok", "Validate inputs: item, option, requester");
       step = logLine("busy", "Policy check"); await wait(420); step.done("ok", "Policy check: approved automatically");
       step = logLine("busy", "Route to Abhishek's inbox");
-      let ok = false;
-      try { await Promise.all([send, wait(520)]); ok = true; } catch (err) { ok = false; }
+      let ok = false, limited = false;
+      try { await Promise.all([send, wait(520)]); ok = true; } catch (err) { limited = err.status === 429; }
       if (ok) {
         step.done("ok", "Routed to Abhishek's inbox");
         await wait(300);
         logLine("ok", "Ready: the reply will come to " + email);
-        try { localStorage.setItem(key, "1"); } catch (e3) { /* ignore */ }
         setState("delivered", "ok");
         say("Request delivered. I will reply by email.", "ok");
         btn.textContent = "Delivered";
         again.hidden = false;
+      } else if (limited) {
+        step.done("err", "Route to inbox: too many requests from this address in the last hour");
+        setState("not sent", "err");
+        say("I already have several requests from you, so this one was not sent. Try again in an hour, or email abhishek@abhishekrai.dev.", "err");
+        btn.disabled = false; btn.textContent = "Try again"; busy = false;
       } else {
         step.done("err", "Route to inbox: the mail service did not answer");
         logLine("err", "Fallback: email abhishek@abhishekrai.dev directly");
@@ -310,7 +321,8 @@
       }
     });
     again.addEventListener("click", () => {
-      form.reset(); busy = false; btn.disabled = false; btn.textContent = "Submit request";
+      const name = form.name.value, email = form.email.value;
+      form.reset(); form.name.value = name; form.email.value = email; busy = false; btn.disabled = false; btn.textContent = "Submit request";
       again.hidden = true; say(""); renderOptions(); preview();
     });
   }

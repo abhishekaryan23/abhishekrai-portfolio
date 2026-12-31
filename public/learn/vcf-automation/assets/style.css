@@ -640,7 +640,7 @@ ul.checklist input { accent-color: var(--accent); width: 16px; height: 16px; fle
 
 /* ---------- site navigation (back to abhishekrai.dev, the course list, the other course) ---------- */
 .rb-site, .sitebar { display: flex; align-items: center; gap: 6px; font: 500 12px "IBM Plex Sans", sans-serif; color: var(--muted); white-space: nowrap; overflow: hidden; }
-.rb-site a, .sitebar a { color: var(--muted); text-decoration: none; }
+.rb-site a, .sitebar a { color: var(--muted); text-decoration: none; display: inline-flex; align-items: center; min-height: 24px; }
 .rb-site a:hover, .sitebar a:hover { color: var(--accent); text-decoration: underline; }
 .rb-site .cur, .sitebar .cur { color: var(--ink); overflow: hidden; text-overflow: ellipsis; }
 .rb-site span[aria-hidden], .sitebar span[aria-hidden] { color: var(--line2); }

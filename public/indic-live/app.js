@@ -32,6 +32,8 @@ const els = {
 
 const state = {
   asrReady: false,
+  mtAlive: false, // the translator has answered at least once
+  mtFailed: false, // the translator could not load, so nothing can be translated
   tgtLang: "hi",
   turnId: 0,
   partialReqId: 0,
@@ -40,6 +42,8 @@ const state = {
   prevOpenWords: [],
   speculatedPrefixes: new Set(),
   speculatedThisTurn: false,
+  silencedThrough: 0, // turns up to this id were stopped by the user
+  starting: false,
   turnMeta: new Map(), // turnId -> { card, srcLang, tgtLang, text }
 };
 
@@ -90,6 +94,11 @@ function setProgress(label, pct, visible = true) {
   }
 }
 
+function setLiveTgt(text) {
+  els.liveTgt.textContent = text;
+  els.liveTgt.classList.remove("placeholder");
+}
+
 function setPill(text, tone) {
   els.connPill.textContent = text;
   els.connPill.className = `pill pill-${tone}`;
@@ -101,17 +110,20 @@ function setTab(tabName) {
   els.tabTranslate.setAttribute("aria-selected", String(isTranslate));
   els.tabHistory.classList.toggle("active", !isTranslate);
   els.tabHistory.setAttribute("aria-selected", String(!isTranslate));
+  els.tabTranslate.tabIndex = isTranslate ? 0 : -1;
+  els.tabHistory.tabIndex = isTranslate ? -1 : 0;
   els.panelTranslate.hidden = !isTranslate;
   els.panelHistory.hidden = isTranslate;
 }
 
 function updateHistoryCount() {
   if (els.historyCount) els.historyCount.textContent = String(state.turnCount);
+  if (els.clearBtn) els.clearBtn.disabled = state.turnCount === 0;
 }
 
 function formatPairLabel(srcCode, tgtCode) {
   const tgtLabel = tgtCode === "en" ? "EN" : "HI";
-  return `${String(srcCode || "").toUpperCase()} -> ${tgtLabel}`;
+  return `${String(srcCode || "").toUpperCase()} → ${tgtLabel}`;
 }
 
 function formatTimeNow() {
@@ -161,10 +173,10 @@ function createHistoryCard({ turnId, sourceText, srcLang, tgtLang, originalWavUr
   tgtLabel.textContent = "Translation";
   const tgtP = document.createElement("p");
   tgtP.className = "turn-tgt";
-  tgtP.textContent = "Translating...";
+  tgtP.textContent = "Translating…";
   const pending = document.createElement("span");
   pending.className = "turn-audio-pending mono small muted";
-  pending.textContent = "Translating & generating voice...";
+  pending.textContent = "Translating and generating voice…";
   tgtBlock.append(tgtLabel, tgtP, pending);
 
   card.append(meta, origBlock, tgtBlock);
@@ -192,7 +204,7 @@ function handleCommittedSpeech(sourceText, srcLang) {
 
   els.liveLangLabel.textContent = formatPairLabel(srcLang, state.tgtLang);
   els.liveSrc.textContent = sourceText;
-  els.liveTgt.textContent = "Translating...";
+  setLiveTgt("Translating…");
   els.audioState.textContent = "Audio: generating";
 
   createHistoryCard({
@@ -202,6 +214,11 @@ function handleCommittedSpeech(sourceText, srcLang) {
     tgtLang: state.tgtLang,
     originalWavUrl: origUrl,
   });
+
+  if (state.mtFailed) {
+    markTurnUntranslated(turnId);
+    return;
+  }
 
   mtWorker.postMessage({
     type: "translate_and_speak",
@@ -221,12 +238,13 @@ asrWorker.onmessage = (event) => {
   } else if (msg.type === "ready") {
     state.asrReady = true;
     setProgress("", 100, false);
+    if (state.mtFailed) return;
     setPill("Ready", "green");
     els.talkBtn.disabled = false;
-    els.talkLabel.textContent = "Tap to Speak";
+    els.talkLabel.textContent = "Speak";
   } else if (msg.type === "lid") {
     const pct = Math.round((msg.probability || 0) * 100);
-    els.liveLangLabel.textContent = `Detected ${String(msg.srcLang || "").toUpperCase()} (${pct}%) — loading...`;
+    els.liveLangLabel.textContent = `Detected ${String(msg.srcLang || "").toUpperCase()} (${pct}%), loading…`;
     mtWorker.postMessage({
       type: "warmup",
       srcLang: msg.srcLang,
@@ -275,43 +293,41 @@ asrWorker.onmessage = (event) => {
   } else if (msg.type === "error") {
     setProgress("", 0, false);
     showError(msg.message || "Speech engine error.");
-    if (capture.running) {
-      capture.stop();
-      els.talkBtn.classList.remove("listening");
-      els.talkLabel.textContent = "Tap to Speak";
-      setPill("Ready", "green");
-    }
+    if (!state.asrReady) bootFailed();
+    if (capture.running) stopListening();
   }
 };
 
 mtWorker.onmessage = (event) => {
+  state.mtAlive = true;
   const msg = event.data || {};
   if (msg.type === "progress") {
     setProgress(msg.label, msg.pct, msg.pct < 100);
   } else if (msg.type === "partial_result") {
     if (msg.reqId === state.partialReqId && msg.translatedText) {
-      els.liveTgt.textContent = msg.translatedText;
+      setLiveTgt(msg.translatedText);
     }
   } else if (msg.type === "final_translation") {
     setProgress("", 100, false);
     els.liveLangLabel.textContent = formatPairLabel(msg.srcLang, msg.tgtLang);
     els.liveSrc.textContent = msg.sourceText;
-    els.liveTgt.textContent = msg.translatedText;
+    setLiveTgt(msg.translatedText);
     const entry = state.turnMeta.get(msg.turnId);
     if (entry) {
       entry.translatedText = msg.translatedText;
       const tgtP = entry.card.querySelector(".turn-tgt");
       if (tgtP) tgtP.textContent = msg.translatedText;
       const pending = entry.card.querySelector(".turn-audio-pending");
-      if (pending) pending.textContent = "Generating voice...";
+      if (pending) pending.textContent = "Generating voice…";
     }
   } else if (msg.type === "final_audio_chunk") {
     setProgress("", 100, false);
+    if (msg.turnId <= state.silencedThrough) return;
     player.enqueueStreamChunk(msg.wavBuffer);
     const entry = state.turnMeta.get(msg.turnId);
     if (entry) {
       const pending = entry.card.querySelector(".turn-audio-pending");
-      if (pending) pending.textContent = "Playing audio...";
+      if (pending) pending.textContent = "Playing audio…";
     }
   } else if (msg.type === "final_audio_complete") {
     setProgress("", 100, false);
@@ -329,12 +345,17 @@ mtWorker.onmessage = (event) => {
     if (entry) {
       const pending = entry.card.querySelector(".turn-audio-pending");
       if (pending) pending.textContent = msg.message || "Audio unavailable";
+      if (!entry.translatedText) markTurnUntranslated(msg.turnId);
     }
     if (msg.type === "audio_error" && entry?.translatedText) {
-      player.speakNativeFallback(entry.translatedText, entry.tgtLang);
+      if (msg.turnId > state.silencedThrough) {
+        player.speakNativeFallback(entry.translatedText, entry.tgtLang);
+      }
     } else if (msg.message) {
       showError(msg.message);
     }
+  } else if (msg.type === "turn_cancelled") {
+    markTurnUntranslated(msg.turnId);
   } else if (msg.type === "error") {
     setProgress("", 0, false);
     showError(msg.message || "Translation engine error.");
@@ -358,24 +379,48 @@ function attachTurnAudioElement(turnId, blobUrl) {
   }
 }
 
+// The language is fixed when listening starts, so the menu is locked until it stops.
+function stopListening() {
+  capture.stop();
+  els.talkBtn.classList.remove("listening");
+  els.talkLabel.textContent = "Speak";
+  els.srcLang.disabled = false;
+  setPill("Ready", "green");
+}
+
+function micErrorMessage(err) {
+  switch (err?.name) {
+    case "NotAllowedError":
+    case "SecurityError":
+      return "The microphone is blocked. Allow it for this site in your browser's address bar or site settings, then press Speak again.";
+    case "NotFoundError":
+    case "OverconstrainedError":
+      return "No microphone was found. Connect one, then press Speak again.";
+    case "NotReadableError":
+    case "AbortError":
+      return "The microphone could not be opened. Close other apps that may be using it, then press Speak again.";
+    default:
+      return err instanceof Error ? err.message : String(err);
+  }
+}
+
 async function toggleMic() {
-  if (!state.asrReady) return;
+  if (!state.asrReady || state.starting) return;
   clearError();
   player.unlockAudio();
 
   if (capture.running) {
-    capture.stop();
+    stopListening();
     asrWorker.postMessage({ type: "finish" });
-    els.talkBtn.classList.remove("listening");
-    els.talkLabel.textContent = "Tap to Speak";
-    setPill("Ready", "green");
   } else {
+    state.starting = true;
+    els.srcLang.disabled = true;
     try {
       state.turnChunks = [];
       resetSpeculationState();
       const src = els.srcLang.value;
       if (src === "auto") {
-        els.liveLangLabel.textContent = "Detecting language...";
+        els.liveLangLabel.textContent = "Detecting language…";
       } else {
         // Warm up translator + voice immediately only when user selected a specific language.
         mtWorker.postMessage({
@@ -385,18 +430,38 @@ async function toggleMic() {
         });
       }
       await capture.start();
+      if (state.mtFailed) {
+        capture.stop();
+        els.srcLang.disabled = false;
+        return;
+      }
       asrWorker.postMessage({ type: "start", srcLang: src });
       els.talkBtn.classList.add("listening");
-      els.talkLabel.textContent = "Listening — Tap to Stop";
-      setPill("Listening", "red");
+      els.talkLabel.textContent = "Listening… press to stop";
+      setPill("Listening", "accent");
     } catch (err) {
-      showError(err instanceof Error ? err.message : String(err));
+      capture.stop();
+      els.srcLang.disabled = false;
+      syncLangLabel();
+      showError(micErrorMessage(err));
+    } finally {
+      state.starting = false;
     }
   }
 }
 
 els.tabTranslate.addEventListener("click", () => setTab("translate"));
 els.tabHistory.addEventListener("click", () => setTab("history"));
+for (const tab of [els.tabTranslate, els.tabHistory]) {
+  tab.addEventListener("keydown", (event) => {
+    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+    event.preventDefault();
+    const next = tab === els.tabTranslate ? els.tabHistory : els.tabTranslate;
+    const target = event.key === "Home" ? els.tabTranslate : event.key === "End" ? els.tabHistory : next;
+    setTab(target.dataset.tab);
+    target.focus();
+  });
+}
 els.talkBtn.addEventListener("click", toggleMic);
 
 const STORAGE_SRC_KEY = "indic-live:srcLang";
@@ -437,7 +502,11 @@ function restoreSavedLanguages() {
   els.srcLang.value = isValidSrcOption(savedSrc) ? savedSrc : DEFAULT_SRC_LANG;
   const savedTgt = readStoredLang(STORAGE_TGT_KEY);
   state.tgtLang = savedTgt === "en" || savedTgt === "hi" ? savedTgt : DEFAULT_TGT_LANG;
-  els.segBtns.forEach((btn) => btn.classList.toggle("active", btn.dataset.tgt === state.tgtLang));
+  els.segBtns.forEach((btn) => {
+    const on = btn.dataset.tgt === state.tgtLang;
+    btn.classList.toggle("active", on);
+    btn.setAttribute("aria-pressed", String(on));
+  });
   syncLangLabel();
 }
 
@@ -454,7 +523,10 @@ els.segBtns.forEach((btn) => {
   btn.addEventListener("click", () => {
     state.tgtLang = btn.dataset.tgt;
     writeStoredLang(STORAGE_TGT_KEY, state.tgtLang);
-    els.segBtns.forEach((b) => b.classList.toggle("active", b === btn));
+    els.segBtns.forEach((b) => {
+      b.classList.toggle("active", b === btn);
+      b.setAttribute("aria-pressed", String(b === btn));
+    });
     syncLangLabel();
   });
 });
@@ -463,6 +535,7 @@ restoreSavedLanguages();
 
 els.stopAudioBtn?.addEventListener("click", () => {
   player.interrupt();
+  state.silencedThrough = state.turnId;
   mtWorker.postMessage({ type: "clear_queue" });
   if (els.stopAudioBtn) els.stopAudioBtn.disabled = true;
 });
@@ -486,12 +559,16 @@ els.historyList.addEventListener(
 );
 
 els.clearBtn.addEventListener("click", () => {
+  if (state.turnCount === 0) return;
+  const n = state.turnCount;
+  if (!window.confirm(`Delete ${n === 1 ? "this recording" : `all ${n} recordings`} and translations?`)) return;
   player.interrupt();
+  state.silencedThrough = state.turnId;
   mtWorker.postMessage({ type: "clear_queue" });
   player.clearObjectUrls();
   if (els.stopAudioBtn) els.stopAudioBtn.disabled = true;
   if (els.replayBtn) els.replayBtn.disabled = true;
-  if (els.audioState) els.audioState.textContent = "Audio idle";
+  if (els.audioState) els.audioState.textContent = "Audio: idle";
   state.turnMeta.clear();
   state.turnCount = 0;
   updateHistoryCount();
@@ -505,6 +582,52 @@ els.clearBtn.addEventListener("click", () => {
   emptyCard.appendChild(msg);
   els.historyList.appendChild(emptyCard);
   els.emptyMsg = emptyCard;
+});
+
+function bootFailed(label = "Speech engine did not load") {
+  setPill("Unavailable", "red");
+  els.talkBtn.disabled = true;
+  els.talkLabel.textContent = label;
+}
+
+// Without the translator every turn would wait forever, so stop listening, turn
+// Speak off and close any turn that is still waiting.
+function translatorFailed() {
+  state.mtFailed = true;
+  if (capture.running) {
+    stopListening();
+    asrWorker.postMessage({ type: "finish" });
+  }
+  bootFailed("Translator did not load");
+  for (const turnId of state.turnMeta.keys()) markTurnUntranslated(turnId);
+}
+
+function markTurnUntranslated(turnId) {
+  const entry = state.turnMeta.get(turnId);
+  if (!entry || entry.translatedText) return;
+  const tgtP = entry.card.querySelector(".turn-tgt");
+  if (tgtP) tgtP.textContent = "Not translated";
+  entry.card.querySelector(".turn-audio-pending")?.remove();
+  if (turnId !== state.turnId) return;
+  setLiveTgt("Not translated");
+  els.audioState.textContent = "Audio: idle";
+}
+
+asrWorker.addEventListener("error", (event) => {
+  event.preventDefault();
+  setProgress("", 0, false);
+  showError("The speech engine could not start. Check your connection and reload the page. It needs a recent Chrome, Edge, Safari or Firefox.");
+  if (!state.asrReady) bootFailed();
+});
+mtWorker.addEventListener("error", (event) => {
+  event.preventDefault();
+  setProgress("", 0, false);
+  if (state.mtAlive) {
+    showError("The translator hit a problem. Reload the page if translations stop.");
+    return;
+  }
+  showError("The translator could not start. Check your connection and reload the page.");
+  translatorFailed();
 });
 
 // Boot the lightweight speech engine (~6 MB, cached after first visit).

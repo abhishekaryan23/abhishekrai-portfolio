@@ -856,6 +856,7 @@ self.onmessage = async (event) => {
       workQueue.push(msg);
       drainQueue();
     } else if (msg.type === "clear_queue") {
+      for (const job of workQueue) self.postMessage({ type: "turn_cancelled", turnId: job.turnId });
       workQueue.length = 0;
       clearSpecCache();
       speculatedSinceLastTurn = false;

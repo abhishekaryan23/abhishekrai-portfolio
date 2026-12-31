@@ -7,7 +7,7 @@
   if (menu && nav) {
     const close = () => { nav.classList.remove("open"); menu.setAttribute("aria-expanded", "false"); menu.textContent = "Menu"; };
     menu.addEventListener("click", () => { const open = nav.classList.toggle("open"); menu.setAttribute("aria-expanded", String(open)); menu.textContent = open ? "Close" : "Menu"; });
-    nav.addEventListener("click", (e) => { if (e.target.tagName === "A") close(); });
+    nav.addEventListener("click", (e) => { if (e.target.closest("a")) close(); });
     addEventListener("keydown", (e) => { if (e.key === "Escape" && nav.classList.contains("open")) { close(); menu.focus(); } });
   }
   const themeBtn = document.getElementById("theme-btn");

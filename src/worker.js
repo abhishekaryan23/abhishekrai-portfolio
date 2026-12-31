@@ -59,6 +59,9 @@ export default {
   }
 };
 
+const CONTACT_MAX_PER_HOUR = 3;
+const escapeHtml = (t) => String(t).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
 async function handleContactSubmit(request, env) {
   try {
     const body = await request.json();
@@ -82,15 +85,23 @@ async function handleContactSubmit(request, env) {
 
     // Server-Side Duplicate Submission Check (Cloudflare KV)
     const kv = env?.PORTFOLIO_KV || globalThis?.PORTFOLIO_KV;
-    const emailKey = `submit:${email.toLowerCase().trim()}`;
-    if (kv) {
-      const hasSubmitted = await kv.get(emailKey);
-      if (hasSubmitted) {
-        return new Response(
-          JSON.stringify({ success: false, message: "Duplicate submission blocked." }),
-          { status: 400, headers: { "Content-Type": "application/json" } }
-        );
-      }
+    // One address may send a few different requests an hour. Sending the same one
+    // again (a double click, a retry) is answered as delivered, because it was.
+    const emailKey = `contact:${email.toLowerCase().trim()}`;
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(message));
+    const messageHash = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+    const recent = (kv && (await kv.get(emailKey, "json"))) || [];
+    if (recent.includes(messageHash)) {
+      return new Response(
+        JSON.stringify({ success: true, message: "Already delivered." }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    }
+    if (recent.length >= CONTACT_MAX_PER_HOUR) {
+      return new Response(
+        JSON.stringify({ success: false, message: "Too many requests from this address. Try again in an hour." }),
+        { status: 429, headers: { "Content-Type": "application/json" } }
+      );
     }
 
     // Resolve environment variables securely at runtime
@@ -178,7 +189,7 @@ async function handleContactSubmit(request, env) {
           </div>
           <div class="field">
             <div class="label">Sender Name</div>
-            <div class="value"><strong>${name}</strong></div>
+            <div class="value"><strong>${escapeHtml(name)}</strong></div>
           </div>
           <div class="field">
             <div class="label">Email Address</div>
@@ -186,7 +197,7 @@ async function handleContactSubmit(request, env) {
           </div>
           <div class="field">
             <div class="label">Transmission Message</div>
-            <div class="message-box">${message}</div>
+            <div class="message-box">${escapeHtml(message)}</div>
           </div>
           <div class="footer">
             Logged at: ${new Date().toLocaleString()}<br>
@@ -219,7 +230,7 @@ async function handleContactSubmit(request, env) {
 
     // Commit submission to KV storage on successful Resend dispatch
     if (kv) {
-      await kv.put(emailKey, "true");
+      await kv.put(emailKey, JSON.stringify([...recent, messageHash]), { expirationTtl: 3600 });
     }
 
     // Optional Discord Webhook integration

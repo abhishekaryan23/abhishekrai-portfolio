@@ -54,8 +54,8 @@
         {
           "@type": "ListItem",
           "position": 2,
-          "name": "Games",
-          "item": "https://abhishekrai.dev/game/"
+          "name": "Apps and games",
+          "item": "https://abhishekrai.dev/#play"
         },
         {
           "@type": "ListItem",
@@ -72,9 +72,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;1,6..72,500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/assets/site.css?v=4">
+  <link rel="stylesheet" href="/assets/site.css?v=9">
   <link rel="stylesheet" href="/game/style.css?v=24">
-  <link rel="stylesheet" href="/game/patali/patali.css?v=1">
+  <link rel="stylesheet" href="/game/patali/patali.css?v=2">
 </head>
 <body>
 <header class="site-head">
@@ -86,9 +86,10 @@
     <button class="icon-btn menu-btn" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
     <nav class="nav" id="nav" aria-label="Main">
       <a href="/#work">Work</a>
+      <a href="/#credentials">Credentials</a>
       <a href="/learn/">Learn</a>
       <a href="/#projects">Projects</a>
-      <a href="/game/" aria-current="page">Games</a>
+      <a class="play" aria-current="true" href="/#play" title="Try them in your browser: Indic Live, a voice translator for Indian languages, and five games"><svg class="gamepad" viewBox="0 0 18 12" width="24" height="16" aria-hidden="true" shape-rendering="crispEdges"><path class="pad-body" d="M2 1h14v1h1v8h-5v1h-1v1h-1v-1h-2v1h-1v-1h-1v-1H1V2h1z"/><path class="pad-dpad" d="M4 3h2v2h2v2H6v2H4V7H2V5h2z"/><rect class="pad-a" x="13" y="4" width="2" height="2"/><rect class="pad-b" x="11" y="6" width="2" height="2"/></svg><span>Apps and games</span></a>
       <a href="/#contact">Contact</a>
       <button class="icon-btn" type="button" id="theme-btn" aria-label="Switch colour theme">Dark</button>
     </nav>
@@ -99,7 +100,7 @@
   <div class="wrap">
     <div class="arcade-head">
       <div>
-        <nav aria-label="Breadcrumb"><ol class="crumbs"><li><a href="/">Home</a></li><li><a href="/game/">Games</a></li><li><span aria-current="page">Echoes from Patali</span></li></ol></nav>
+        <nav aria-label="Breadcrumb"><ol class="crumbs"><li><a href="/">Home</a></li><li><a href="/#play">Apps and games</a></li><li><span aria-current="page">Echoes from Patali</span></li></ol></nav>
         <h1>Echoes from Patali</h1>
         <p>A playable demo of a 3D action game set in ancient Pataliputra, the city that is now Patna. One fight, one story, two endings.</p>
       </div>
@@ -161,6 +162,8 @@
       <a href="/learn/">Learn</a>
       <a href="/learn/devops/">DevOps course</a>
       <a href="/learn/vcf-automation/">VCF Automation course</a>
+      <a href="https://abhishekaryan23.github.io/LLM-Learner/" target="_blank" rel="noopener">LLM course</a>
+      <a href="/indic-live/">Indic Live</a>
       <a href="/game/">Ghost Deploy</a>
       <a href="/game/street/">Rollback Street</a>
       <a href="/game/akhada/">Akhada</a>
@@ -173,7 +176,7 @@
   </div>
 </footer>
 
-<script src="/assets/nav.js" defer></script>
+<script src="/assets/nav.js?v=2" defer></script>
 <script>if(!matchMedia("(any-pointer:fine)").matches){document.getElementById("phone").hidden=false;document.getElementById("play").hidden=true}
 // Whoever points at the button will play: the files start on their way a moment earlier.
 else document.getElementById("play").addEventListener("pointerenter",function(){fetch("/game/patali/data/game.json").then(function(r){return r.json()}).then(function(i){Object.keys(i).forEach(function(n){var l=document.createElement("link");l.rel="prefetch";l.as="fetch";l.href="/game/patali/data/"+i[n][0];document.head.appendChild(l)})}).catch(function(){})},{once:true})</script>
